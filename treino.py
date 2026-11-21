@@ -1,0 +1,243 @@
+"""Valida a configuração vinda do formulário, treina e monta a resposta da página."""
+
+import uuid
+from collections import OrderedDict
+from dataclasses import dataclass
+
+import numpy as np
+
+import dados
+from rede import ativacoes
+from rede.historico import Historico, treinar
+from rede.perceptron import Perceptron
+
+
+class ErroDeEntrada(ValueError):
+    """Configuração inválida; a mensagem é mostrada ao lado do campo."""
+
+    def __init__(self, mensagem: str, campo: str = None):
+        super().__init__(mensagem)
+        self.campo = campo
+
+
+MODELOS = {
+    "perceptron": {
+        "nome": "Perceptron",
+        "ativacoes": ["degrau", "sigmoide", "tanh"],
+        "max_epocas": 200,
+        "tipos_de_base": ["tabular", "imagem"],
+    },
+}
+
+EPOCAS_SELECIONADAS = (0, 1, 2, 5, 10, 25, 50, 100, 150, 200)
+EXECUCOES_GUARDADAS = 8
+
+
+@dataclass
+class Execucao:
+    historico: Historico
+    nomes_camadas: list
+    entradas_por_camada: list
+
+
+_execucoes: "OrderedDict[str, Execucao]" = OrderedDict()
+
+
+# ------------------------------------------------------------------ validação
+
+def _inteiro(form: dict, campo: str, minimo: int, maximo: int, rotulo: str) -> int:
+    try:
+        valor = int(str(form.get(campo, "")).strip())
+    except ValueError:
+        raise ErroDeEntrada(f"{rotulo} precisa ser um número inteiro.", campo) from None
+    if not minimo <= valor <= maximo:
+        raise ErroDeEntrada(f"{rotulo} vai de {minimo} a {maximo}; você informou {valor}.", campo)
+    return valor
+
+
+def _real(form: dict, campo: str, minimo: float, maximo: float, rotulo: str) -> float:
+    try:
+        valor = float(str(form.get(campo, "")).strip().replace(",", "."))
+    except ValueError:
+        raise ErroDeEntrada(f"{rotulo} precisa ser um número.", campo) from None
+    if not np.isfinite(valor) or not minimo < valor <= maximo:
+        raise ErroDeEntrada(f"{rotulo} precisa ficar entre {minimo:g} (exclusive) e {maximo:g}.", campo)
+    return valor
+
+
+def ler_configuracao(form: dict) -> dict:
+    modelo = form.get("modelo")
+    if modelo not in MODELOS:
+        raise ErroDeEntrada("Escolha um modelo: Perceptron, MLP ou CNN.", "modelo")
+    regras = MODELOS[modelo]
+
+    base = dados.obter(str(form.get("base", "")))
+    if base.tipo not in regras["tipos_de_base"]:
+        raise ErroDeEntrada(
+            f"A {regras['nome']} precisa de uma base de imagens; “{base.nome}” é tabular. Use Dígitos 8×8.",
+            "base",
+        )
+
+    ativacao = form.get("ativacao")
+    if ativacao not in ativacoes.ATIVACOES:
+        raise ErroDeEntrada("Escolha uma função de ativação.", "ativacao")
+    if ativacao not in regras["ativacoes"]:
+        permitidas = ", ".join(ativacoes.obter(a).nome for a in regras["ativacoes"])
+        motivo = ""
+        if ativacao == "degrau":
+            motivo = " A derivada do degrau é zero em quase todo ponto, então o gradiente não chega às camadas."
+        raise ErroDeEntrada(
+            f"{ativacoes.obter(ativacao).nome} não serve para {regras['nome']}.{motivo} Use {permitidas}.",
+            "ativacao",
+        )
+
+    config = {
+        "modelo": modelo,
+        "base": base.chave,
+        "ativacao": ativacao,
+        "taxa": _real(form, "taxa", 0.0, 10.0, "A taxa de aprendizado"),
+        "epocas": _inteiro(form, "epocas", 1, regras["max_epocas"], "O número de épocas"),
+        "lote": _inteiro(form, "lote", 1, 4096, "O tamanho do lote"),
+        "teste": _real(form, "teste", 0.05, 0.5, "A proporção de teste"),
+        "semente": _inteiro(form, "semente", 0, 2**31 - 1, "A semente"),
+    }
+    return config
+
+
+# --------------------------------------------------------------------- treino
+
+def _criar_modelo(config: dict, base: dados.Base, n_entradas: int):
+    ativacao = ativacoes.obter(config["ativacao"])
+    n_classes = len(base.classes)
+    modelo = Perceptron(n_entradas, n_classes, ativacao, config["taxa"], config["semente"])
+    saidas = [base.classes[1]] if modelo.n_saidas == 1 else list(base.classes)
+    return modelo, ["Saída"], [list(base.atributos)], [saidas]
+
+
+def executar(form: dict) -> dict:
+    config = ler_configuracao(form)
+    base = dados.obter(config["base"])
+    particao = dados.particionar(base, config["teste"], config["semente"])
+    if config["lote"] > len(particao.y_treino):
+        raise ErroDeEntrada(
+            f"O lote ({config['lote']}) é maior que o conjunto de treino ({len(particao.y_treino)} amostras).",
+            "lote",
+        )
+
+    X_treino, X_teste = particao.X_treino, particao.X_teste
+    modelo, nomes_camadas, entradas, saidas = _criar_modelo(config, base, X_treino.shape[1])
+
+    historico = treinar(
+        modelo, X_treino, particao.y_treino, X_teste, particao.y_teste,
+        epocas=config["epocas"], lote=config["lote"], semente=config["semente"],
+    )
+    if not np.all(np.isfinite(historico.perda_treino)):
+        raise ErroDeEntrada(
+            "O treino divergiu: a perda virou infinita. Diminua a taxa de aprendizado.", "taxa"
+        )
+
+    id_execucao = uuid.uuid4().hex[:12]
+    _guardar(id_execucao, Execucao(historico, nomes_camadas, entradas))
+
+    previsto = modelo.prever(X_teste)
+    resposta = {
+        "id": id_execucao,
+        "config": config,
+        "base": base.resumo() | {"treino": int(len(particao.y_treino)), "teste": int(len(particao.y_teste))},
+        "metricas": {
+            "acuracia_treino": historico.acuracia_treino[-1],
+            "acuracia_teste": historico.acuracia_teste[-1],
+            "perda_final": historico.perda_treino[-1],
+            "nome_perda": "erro quadrático médio",
+            "duracao_s": round(historico.duracao_s, 3),
+        },
+        "curvas": {
+            "perda_treino": historico.perda_treino,
+            "perda_teste": historico.perda_teste,
+            "acuracia_treino": historico.acuracia_treino,
+            "acuracia_teste": historico.acuracia_teste,
+        },
+        "camadas": _resumo_camadas(historico, nomes_camadas, entradas, saidas),
+        "epocas_selecionadas": [e for e in EPOCAS_SELECIONADAS if e < historico.n_epocas] + [historico.n_epocas],
+        "confusao": _matriz_de_confusao(particao.y_teste, previsto, len(base.classes)),
+        "perceptron": _detalhes_perceptron(modelo, historico, particao),
+    }
+    return _para_json(resposta)
+
+
+def trajetoria(id_execucao: str, camada: int, neuronio: int) -> dict:
+    execucao = _execucoes.get(id_execucao)
+    if execucao is None:
+        raise ErroDeEntrada("Esse treino expirou da memória do servidor. Treine de novo.")
+    historico = execucao.historico
+    if not 0 <= camada < len(historico.pesos[0]):
+        raise ErroDeEntrada("Camada inexistente.")
+    if not 0 <= neuronio < historico.pesos[0][camada].shape[0]:
+        raise ErroDeEntrada("Neurônio inexistente nessa camada.")
+    bias, pesos = historico.trajetoria(camada, neuronio)
+    return _para_json({
+        "camada": camada,
+        "neuronio": neuronio,
+        "nomes": execucao.entradas_por_camada[camada],
+        "bias": bias,
+        "pesos": pesos.T,  # [peso][época]
+    })
+
+
+# ---------------------------------------------------------------- utilidades
+
+def _guardar(id_execucao: str, execucao: Execucao) -> None:
+    _execucoes[id_execucao] = execucao
+    while len(_execucoes) > EXECUCOES_GUARDADAS:
+        _execucoes.popitem(last=False)
+
+
+def _resumo_camadas(historico: Historico, nomes, entradas, saidas) -> list:
+    camadas = []
+    for i, nome in enumerate(nomes):
+        camadas.append({
+            "nome": nome,
+            "forma": list(historico.pesos[0][i].shape),
+            "entradas": entradas[i],
+            "neuronios": saidas[i],
+            "W_inicial": historico.pesos[0][i].reshape(historico.pesos[0][i].shape[0], -1),
+            "W_final": historico.pesos[-1][i].reshape(historico.pesos[-1][i].shape[0], -1),
+            "b_inicial": historico.bias[0][i],
+            "b_final": historico.bias[-1][i],
+            "norma_delta": historico.norma_da_variacao(i),
+        })
+    return camadas
+
+
+def _matriz_de_confusao(real, previsto, n_classes) -> list:
+    matriz = np.zeros((n_classes, n_classes), dtype=int)
+    np.add.at(matriz, (real, previsto), 1)
+    return matriz
+
+
+def _detalhes_perceptron(modelo, historico: Historico, particao) -> dict:
+    traco = modelo.primeira_atualizacao
+    return {
+        "W": [W[0] for W in historico.pesos],
+        "b": [b[0] for b in historico.bias],
+        "pontos": {"X": particao.X_treino, "y": particao.y_treino},
+        "alvos": [modelo.ativacao.alvo_negativo, modelo.ativacao.alvo_positivo],
+        "primeira_atualizacao": traco,
+    }
+
+
+def _para_json(valor):
+    """Converte arrays e escalares do NumPy, arredondando para caber bem na página."""
+    if isinstance(valor, dict):
+        return {k: _para_json(v) for k, v in valor.items()}
+    if isinstance(valor, (list, tuple)):
+        return [_para_json(v) for v in valor]
+    if isinstance(valor, np.ndarray):
+        if np.issubdtype(valor.dtype, np.integer):
+            return valor.tolist()
+        return np.round(valor.astype(float), 6).tolist()
+    if isinstance(valor, np.integer):
+        return int(valor)
+    if isinstance(valor, (float, np.floating)):
+        return round(float(valor), 6)
+    return valor
