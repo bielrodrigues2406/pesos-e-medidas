@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Ambiente e editores
+.env
+.vscode/
+.idea/
+.claude/
+*.log
+
+# Anotações locais: só o README vai para o repositório
+*.md
+!README.md
+
+# Sistema
+.DS_Store
+Thumbs.db
+desktop.ini
