@@ -8,6 +8,7 @@ import numpy as np
 
 import dados
 from rede import ativacoes
+from rede.cnn import CNN
 from rede.historico import Historico, treinar
 from rede.mlp import MLP
 from rede.perceptron import Perceptron
@@ -34,6 +35,13 @@ MODELOS = {
         "ativacoes": ["sigmoide", "tanh", "relu", "leaky_relu"],
         "max_epocas": 200,
         "tipos_de_base": ["tabular", "imagem"],
+        "perda": "entropia cruzada",
+    },
+    "cnn": {
+        "nome": "CNN",
+        "ativacoes": ["relu", "leaky_relu", "sigmoide", "tanh"],
+        "max_epocas": 30,
+        "tipos_de_base": ["imagem"],
         "perda": "entropia cruzada",
     },
 }
@@ -115,6 +123,9 @@ def ler_configuracao(form: dict) -> dict:
     }
     if modelo == "mlp":
         config["camadas"] = _camadas_ocultas(form.get("camadas"))
+    if modelo == "cnn":
+        config["filtros"] = _inteiro(form, "filtros", 1, 16, "O número de filtros")
+        config["kernel"] = _inteiro(form, "kernel", 2, 5, "O tamanho do kernel")
     return config
 
 
@@ -154,6 +165,16 @@ def _criar_modelo(config: dict, base: dados.Base, n_entradas: int):
         ]
         return modelo, nomes, entradas, neuronios
 
+    if config["modelo"] == "cnn":
+        k = config["kernel"]
+        modelo = CNN(base.forma_imagem, config["filtros"], k, n_classes, ativacao, config["taxa"], config["semente"])
+        filtros = [f"filtro {j}" for j in range(1, modelo.n_filtros + 1)]
+        p, q = modelo.forma_pool
+        # Mesma ordem do achatamento: linha, coluna e, por último, o filtro.
+        entradas_densa = [f"f{j + 1} ({a},{b})" for a in range(p) for b in range(q) for j in range(modelo.n_filtros)]
+        entradas_filtro = [f"posição ({a},{b})" for a in range(k) for b in range(k)]
+        return modelo, ["Convolução", "Densa"], [entradas_filtro, entradas_densa], [filtros, list(base.classes)]
+
     modelo = Perceptron(n_entradas, n_classes, ativacao, config["taxa"], config["semente"])
     saidas = [base.classes[1]] if modelo.n_saidas == 1 else list(base.classes)
     return modelo, ["Saída"], [list(base.atributos)], [saidas]
@@ -171,6 +192,8 @@ def executar(form: dict) -> dict:
 
     X_treino, X_teste = particao.X_treino, particao.X_teste
     modelo, nomes_camadas, entradas, saidas = _criar_modelo(config, base, X_treino.shape[1])
+    amostra = X_teste[:1]
+    mapas_iniciais = modelo.mapas_de_ativacao(amostra)[0] if config["modelo"] == "cnn" else None
 
     historico = treinar(
         modelo, X_treino, particao.y_treino, X_teste, particao.y_teste,
@@ -208,6 +231,19 @@ def executar(form: dict) -> dict:
     }
     if config["modelo"] == "perceptron":
         resposta["perceptron"] = _detalhes_perceptron(modelo, historico, particao)
+    if config["modelo"] == "cnn":
+        resposta["cnn"] = {
+            "kernel": config["kernel"],
+            "forma_mapa": list(modelo.forma_mapa),
+            "filtros": [W[0] for W in historico.pesos],  # [época][filtro][k][k]
+            "amostra": {
+                "imagem": amostra[0].reshape(base.forma_imagem),
+                "classe": int(particao.y_teste[0]),
+                "prevista": int(previsto[0]),
+                "mapas_iniciais": mapas_iniciais,
+                "mapas_finais": modelo.mapas_de_ativacao(amostra)[0],
+            },
+        }
     return _para_json(resposta)
 
 
