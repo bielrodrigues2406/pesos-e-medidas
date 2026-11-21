@@ -44,7 +44,10 @@ export function criarEsquema(alvo, desenho, { aoEscolher, foco, pulsar = false }
     const espaco = largura < 480 ? 26 : 32;
     const altura = Math.max(150, maiorColuna * espaco + 56);
     const nomesEntrada = colunas[0].nomes && colunas[0].n <= VISIVEIS && largura > 560;
-    const m = { esquerda: nomesEntrada ? 150 : 24, direita: 24, topo: 16, base: 40 };
+    const ultima = colunas.at(-1);
+    const nomesSaida = ultima.nomes && ultima.n <= VISIVEIS && largura > 420;
+    const maiorNomeSaida = nomesSaida ? Math.max(...ultima.nomes.map((n) => encurtar(n, 14).length)) : 0;
+    const m = { esquerda: nomesEntrada ? 150 : 24, direita: nomesSaida ? 20 + maiorNomeSaida * 7 : 24, topo: 16, base: 40 };
     const util = largura - m.esquerda - m.direita;
 
     alvo.replaceChildren();
@@ -132,7 +135,7 @@ export function criarEsquema(alvo, desenho, { aoEscolher, foco, pulsar = false }
           const t = no("text", { x: p.x - 12, y: p.y + 4, class: "esquema__nome", "text-anchor": "end" }, gNos);
           t.textContent = encurtar(coluna.nomes[p.indice]);
         }
-        if (i === colunasDesenho.length - 1 && coluna.nomes && coluna.n <= VISIVEIS && largura > 420) {
+        if (i === colunasDesenho.length - 1 && nomesSaida) {
           const t = no("text", { x: p.x + 12, y: p.y + 4, class: "esquema__nome" }, gNos);
           t.textContent = encurtar(coluna.nomes[p.indice], 14);
         }

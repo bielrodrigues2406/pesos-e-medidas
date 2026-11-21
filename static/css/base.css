@@ -218,3 +218,10 @@ svg {
     scroll-behavior: auto !important;
   }
 }
+
+/* Em telas estreitas, a capa vem antes do formulário enquanto não há resultado. */
+@media (max-width: 64rem) {
+  .mesa:has(.vazio:not([hidden])) .painel {
+    order: -1;
+  }
+}

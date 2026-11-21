@@ -118,9 +118,25 @@
       <div class="alerta" id="alerta" role="alert" hidden></div>
 
       <section class="vazio vazio--trocando" id="vazio" aria-labelledby="vazio-titulo">
-        <h1 class="vazio__titulo" id="vazio-titulo">A rede que você está montando</h1>
-        <p class="vazio__texto" id="vazio-texto"></p>
-        <figure class="esquema esquema--grande" id="esquema-previa"></figure>
+        <div class="capa">
+          <img class="capa__imagem" alt="" width="1280" height="720" fetchpriority="high"
+            src="{{ url_for('static', filename='img/agulha.webp') }}"
+            srcset="{{ url_for('static', filename='img/agulha-640.webp') }} 640w, {{ url_for('static', filename='img/agulha.webp') }} 1280w"
+            sizes="(max-width: 64rem) 100vw, 70vw">
+          <div class="capa__texto">
+            <h1 class="vazio__titulo" id="vazio-titulo">Treine uma rede e veja cada peso se mover.</h1>
+            <p class="capa__apoio">Perceptron, MLP e CNN, com o histórico completo de pesos e bias guardado a cada época.</p>
+          </div>
+        </div>
+
+        <figure class="previa">
+          <figcaption class="previa__cabeca">
+            <span class="previa__titulo">A rede que você está montando</span>
+            <span class="previa__texto" id="vazio-texto"></span>
+          </figcaption>
+          <div class="esquema esquema--grande" id="esquema-previa"></div>
+        </figure>
+
         <p class="vazio__dica">Depois do treino, esta área mostra as curvas de perda e acurácia, a trajetória de cada peso e bias, a norma do ajuste por camada e, conforme o modelo, a fronteira de decisão ou os filtros aprendidos.</p>
       </section>
 
