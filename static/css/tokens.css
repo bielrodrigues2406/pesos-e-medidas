@@ -1,0 +1,104 @@
+/*
+ * Tokens. Metáfora: bancada de metrologia. Papel frio de laboratório, tinta
+ * azul-grafite, uma agulha vermelha que marca a época observada.
+ * O sinal do peso tem cor fixa em toda a página: negativo azul, positivo âmbar,
+ * sempre acompanhado do sinal escrito (+/−).
+ * Tema claro escolhido pela cena de uso: apresentação em sala, com projetor.
+ */
+
+@font-face {
+  font-family: "Archivo";
+  src: url("../fonts/archivo.woff2") format("woff2");
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Source Serif 4";
+  src: url("../fonts/source-serif-4-italic.woff2") format("woff2");
+  font-weight: 200 900;
+  font-style: italic;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+
+  /* Superfícies */
+  --papel: oklch(0.972 0.006 240);
+  --folha: oklch(0.993 0.003 240);
+  --afundado: oklch(0.948 0.008 240);
+  --fio: oklch(0.892 0.01 245);
+  --fio-forte: oklch(0.79 0.014 245);
+
+  /* Tinta */
+  --tinta: oklch(0.245 0.028 258);
+  --tinta-2: oklch(0.42 0.022 258);
+  --tinta-3: oklch(0.515 0.018 258);
+  --tinta-inversa: oklch(0.975 0.006 240);
+
+  /* Agulha: a época sob a régua e o foco do teclado */
+  --agulha: oklch(0.585 0.195 33);
+  --agulha-suave: oklch(0.585 0.195 33 / 0.12);
+
+  /* Sinal dos pesos */
+  --negativo: oklch(0.5 0.145 255);
+  --positivo: oklch(0.72 0.15 65);
+  --positivo-texto: oklch(0.5 0.12 55);
+  --neutro-mapa: oklch(0.965 0.005 240);
+
+  /* Estados */
+  --erro: oklch(0.52 0.17 25);
+  --erro-fundo: oklch(0.96 0.025 25);
+
+  /* Séries categóricas (pesos de um neurônio, classes) */
+  --serie-1: oklch(0.52 0.13 250);
+  --serie-2: oklch(0.68 0.15 60);
+  --serie-3: oklch(0.56 0.12 155);
+  --serie-4: oklch(0.56 0.17 18);
+  --serie-5: oklch(0.52 0.13 305);
+  --serie-6: oklch(0.62 0.1 205);
+  --serie-7: oklch(0.6 0.12 105);
+  --serie-8: oklch(0.6 0.15 345);
+  --serie-9: oklch(0.47 0.06 60);
+  --serie-10: oklch(0.55 0.03 250);
+
+  /* Tipografia */
+  --fonte: "Archivo", ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  --fonte-mat: "Source Serif 4", "Cambria", "Times New Roman", serif;
+
+  --texto-11: 0.6875rem;
+  --texto-12: 0.75rem;
+  --texto-13: 0.8125rem;
+  --texto-14: 0.875rem;
+  --texto-15: 0.9375rem;
+  --texto-18: 1.125rem;
+  --texto-22: 1.375rem;
+  --texto-28: 1.75rem;
+  --texto-display: clamp(2rem, 1.4rem + 1.6vw, 2.75rem);
+
+  /* Espaço (base 4) */
+  --e-1: 0.25rem;
+  --e-2: 0.5rem;
+  --e-3: 0.75rem;
+  --e-4: 1rem;
+  --e-5: 1.25rem;
+  --e-6: 1.5rem;
+  --e-8: 2rem;
+  --e-10: 2.5rem;
+  --e-12: 3rem;
+  --e-16: 4rem;
+
+  /* Raios por papel */
+  --raio-controle: 6px;
+  --raio-painel: 10px;
+
+  /* Movimento */
+  --curva-saida: cubic-bezier(0.16, 1, 0.3, 1);
+  --rapido: 120ms;
+  --medio: 220ms;
+
+  --largura-bancada: 23.5rem;
+  --altura-topo: 3.5rem;
+}

@@ -1,0 +1,220 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  overflow-x: clip;
+  caret-color: var(--agulha);
+  accent-color: var(--tinta);
+  scrollbar-color: var(--fio-forte) transparent;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  overflow-x: clip;
+  background: var(--papel);
+  color: var(--tinta);
+  font-family: var(--fonte);
+  font-size: var(--texto-15);
+  line-height: 1.5;
+  font-synthesis: none;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+::selection {
+  background: var(--agulha-suave);
+  color: var(--tinta);
+}
+
+h1, h2, h3, h4, p, ol, ul, figure, fieldset, dl, dd {
+  margin: 0;
+}
+
+h1, h2, h3 {
+  text-wrap: balance;
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+ol, ul {
+  padding: 0;
+  list-style: none;
+}
+
+fieldset {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+button, input, select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+table {
+  border-collapse: collapse;
+}
+
+svg {
+  display: block;
+}
+
+:focus-visible {
+  outline: 2px solid var(--agulha);
+  outline-offset: 2px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.icone {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Variáveis matemáticas em itálico serifado, como no livro-texto. */
+.mat {
+  font-family: var(--fonte-mat);
+  font-style: italic;
+  font-weight: 450;
+  font-size: 1.08em;
+  letter-spacing: 0;
+}
+
+.mat sub,
+.mat sup {
+  font-family: var(--fonte);
+  font-style: normal;
+  font-size: 0.68em;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.pular {
+  position: absolute;
+  left: var(--e-4);
+  top: -3rem;
+  z-index: 30;
+  padding: var(--e-2) var(--e-3);
+  background: var(--tinta);
+  color: var(--tinta-inversa);
+  border-radius: var(--raio-controle);
+  text-decoration: none;
+}
+
+.pular:focus {
+  top: var(--e-2);
+}
+
+/* ------------------------------------------------------------------ topo */
+
+.topo {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: var(--e-6);
+  height: var(--altura-topo);
+  padding: 0 var(--e-6);
+  background: var(--papel);
+  border-bottom: 1px solid var(--fio);
+}
+
+.marca {
+  display: flex;
+  align-items: center;
+  gap: var(--e-2);
+  color: var(--tinta);
+  text-decoration: none;
+  flex: none;
+}
+
+.marca__simbolo {
+  width: 1.75rem;
+  height: 1.75rem;
+  color: var(--tinta);
+}
+
+.marca__nome {
+  font-size: var(--texto-18);
+  font-weight: 640;
+  font-stretch: 88%;
+  letter-spacing: -0.012em;
+}
+
+.topo__descricao {
+  color: var(--tinta-3);
+  font-size: var(--texto-13);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 40rem) {
+  .topo {
+    padding: 0 var(--e-4);
+  }
+
+  .topo__descricao {
+    display: none;
+  }
+}
+
+/* ----------------------------------------------------------------- mesa */
+
+.mesa {
+  display: grid;
+  grid-template-columns: var(--largura-bancada) minmax(0, 1fr);
+  align-items: start;
+  max-width: 120rem;
+  margin: 0 auto;
+}
+
+@media (max-width: 64rem) {
+  .mesa {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+}

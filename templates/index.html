@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pesos e medidas</title>
+  <meta name="description" content="Treine Perceptron, MLP e CNN e acompanhe cada peso e bias época a época.">
+  <link rel="icon" href="{{ url_for('static', filename='marca.svg') }}" type="image/svg+xml">
+  <link rel="preload" href="{{ url_for('static', filename='fonts/archivo.woff2') }}" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/bancada.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/resultados.css') }}">
+  <script type="module" src="{{ url_for('static', filename='js/principal.js') }}"></script>
+</head>
+<body>
+  <a class="pular" href="#resultados">Pular para os resultados</a>
+
+  <header class="topo">
+    <a class="marca" href="/" aria-label="Pesos e medidas, início">
+      <svg class="marca__simbolo" viewBox="0 0 32 32" aria-hidden="true"><use href="{{ url_for('static', filename='marca.svg') }}#simbolo"/></svg>
+      <span class="marca__nome">pesos e medidas</span>
+    </a>
+    <p class="topo__descricao">Perceptron, MLP e CNN treinados na sua frente, com cada peso medido época a época.</p>
+  </header>
+
+  <div class="mesa">
+    <form class="bancada" id="bancada" novalidate aria-label="Configuração do treino">
+      <div class="bancada__rolagem">
+
+        <fieldset class="grupo">
+          <legend class="grupo__titulo">Modelo</legend>
+          <div class="segmentado" id="modelos" role="radiogroup" aria-label="Modelo"></div>
+        </fieldset>
+
+        <fieldset class="grupo" id="grupo-base">
+          <legend class="grupo__titulo">Base de dados</legend>
+          <ul class="bases" id="bases" role="radiogroup" aria-label="Base de dados"></ul>
+          <label class="envio" id="envio">
+            <input type="file" name="arquivo" accept=".csv,.txt,text/csv" class="envio__arquivo">
+            <svg class="icone" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 13V3m0 0L6 7m4-4 4 4M4 13v2.5A1.5 1.5 0 0 0 5.5 17h9a1.5 1.5 0 0 0 1.5-1.5V13"/></svg>
+            <span class="envio__texto"><strong>Enviar sua base CSV</strong><span>Atributos numéricos, classe na última coluna</span></span>
+          </label>
+          <p class="campo__aviso" id="aviso-base" hidden></p>
+        </fieldset>
+
+        <fieldset class="grupo">
+          <legend class="grupo__titulo">Função de ativação</legend>
+          <div class="fichas" id="ativacoes" role="radiogroup"></div>
+          <p class="campo__aviso" id="aviso-ativacao" hidden></p>
+        </fieldset>
+
+        <fieldset class="grupo" id="grupo-arquitetura" hidden>
+          <legend class="grupo__titulo">Camadas ocultas</legend>
+          <ol class="camadas" id="camadas"></ol>
+          <button type="button" class="botao-texto" id="adicionar-camada">
+            <svg class="icone" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>
+            Adicionar camada
+          </button>
+        </fieldset>
+
+        <fieldset class="grupo" id="grupo-convolucao" hidden>
+          <legend class="grupo__titulo">Convolução</legend>
+          <div class="campos">
+            <label class="campo">
+              <span class="campo__rotulo">Filtros</span>
+              <input class="entrada" type="number" name="filtros" value="8" min="1" max="16" step="1" inputmode="numeric">
+            </label>
+            <label class="campo">
+              <span class="campo__rotulo">Kernel</span>
+              <select class="entrada" name="kernel">
+                <option value="2">2 × 2</option>
+                <option value="3" selected>3 × 3</option>
+                <option value="4">4 × 4</option>
+                <option value="5">5 × 5</option>
+              </select>
+            </label>
+          </div>
+          <p class="grupo__nota">Convolução → ativação → max pooling 2×2 → densa com softmax.</p>
+        </fieldset>
+
+        <fieldset class="grupo">
+          <legend class="grupo__titulo">Treino</legend>
+          <div class="campos">
+            <label class="campo">
+              <span class="campo__rotulo">Taxa de aprendizado <i class="mat">η</i></span>
+              <input class="entrada" type="text" name="taxa" value="0,1" inputmode="decimal" autocomplete="off" spellcheck="false">
+            </label>
+            <label class="campo">
+              <span class="campo__rotulo">Épocas <span class="campo__limite" id="limite-epocas">até 200</span></span>
+              <input class="entrada" type="number" name="epocas" value="50" min="1" max="200" step="1" inputmode="numeric">
+            </label>
+            <label class="campo">
+              <span class="campo__rotulo">Tamanho do lote</span>
+              <input class="entrada" type="number" name="lote" value="16" min="1" step="1" inputmode="numeric">
+            </label>
+            <label class="campo">
+              <span class="campo__rotulo">Semente</span>
+              <input class="entrada" type="number" name="semente" value="42" min="0" step="1" inputmode="numeric">
+            </label>
+          </div>
+          <label class="campo campo--faixa">
+            <span class="campo__rotulo">Separado para teste <output id="saida-teste" class="campo__valor">25%</output></span>
+            <input class="faixa" type="range" name="teste" min="10" max="50" step="5" value="25">
+          </label>
+        </fieldset>
+      </div>
+
+      <div class="bancada__acao">
+        <button type="submit" class="botao-primario" id="treinar">
+          <span class="botao-primario__rotulo">Treinar rede</span>
+          <kbd class="botao-primario__atalho" aria-hidden="true">Ctrl ↵</kbd>
+        </button>
+      </div>
+    </form>
+
+    <main class="painel" id="resultados" tabindex="-1" aria-live="polite">
+      <div class="alerta" id="alerta" role="alert" hidden></div>
+
+      <section class="vazio vazio--trocando" id="vazio" aria-labelledby="vazio-titulo">
+        <h1 class="vazio__titulo" id="vazio-titulo">A rede que você está montando</h1>
+        <p class="vazio__texto" id="vazio-texto"></p>
+        <figure class="esquema esquema--grande" id="esquema-previa"></figure>
+        <p class="vazio__dica">Depois do treino, esta área mostra as curvas de perda e acurácia, a trajetória de cada peso e bias, a norma do ajuste por camada e, conforme o modelo, a fronteira de decisão ou os filtros aprendidos.</p>
+      </section>
+
+      <div class="relatorio" id="relatorio" hidden></div>
+    </main>
+  </div>
+
+  <script type="application/json" id="catalogo">{{ catalogo | tojson }}</script>
+</body>
+</html>
