@@ -1,0 +1,525 @@
+// Gráficos em SVG desenhados à mão: linhas por época, barras, mapa de calor e dispersão.
+// Todos acompanham a época da régua e devolvem uma função para mover o cursor sem redesenhar.
+
+import { compacto, decimal, escapar } from "./formato.js";
+
+const NS = "http://www.w3.org/2000/svg";
+export const SERIES = Array.from({ length: 10 }, (_, i) => `var(--serie-${i + 1})`);
+
+// ------------------------------------------------------------------ escalas
+
+function linear([d0, d1], [r0, r1]) {
+  const fator = d1 === d0 ? 0 : (r1 - r0) / (d1 - d0);
+  const f = (v) => r0 + (v - d0) * fator;
+  f.inversa = (p) => (fator === 0 ? d0 : d0 + (p - r0) / fator);
+  return f;
+}
+
+export function marcas(min, max, alvo = 5) {
+  if (!Number.isFinite(min) || !Number.isFinite(max)) return [];
+  if (min === max) return [min];
+  const bruto = (max - min) / alvo;
+  const potencia = 10 ** Math.floor(Math.log10(bruto));
+  const passo = [1, 2, 2.5, 5, 10].map((m) => m * potencia).find((p) => p >= bruto) ?? 10 * potencia;
+  const inicio = Math.ceil(min / passo - 1e-9) * passo;
+  const lista = [];
+  for (let v = inicio; v <= max + passo * 1e-9; v += passo) lista.push(Math.abs(v) < passo * 1e-9 ? 0 : v);
+  return lista;
+}
+
+// Casas decimais suficientes para o passo entre marcas (0,25 → 2 casas; 50 → 0).
+function formatoDasMarcas(lista) {
+  const passo = lista.length > 1 ? Math.abs(lista[1] - lista[0]) : Math.abs(lista[0] ?? 1);
+  if (passo !== 0 && passo < 0.001) return compacto;
+  const casas = passo === 0 ? 2 : Math.min(3, Math.max(0, Math.ceil(-Math.log10(passo) - 1e-9)));
+  const exigeMais = lista.some((v) => Math.abs(v * 10 ** casas - Math.round(v * 10 ** casas)) > 1e-6);
+  return (v) => decimal(v, exigeMais ? casas + 1 : casas);
+}
+
+function marcasDeEpoca(total, largura) {
+  const caberia = Math.max(2, Math.floor(largura / 56));
+  const passo = [1, 2, 5, 10, 20, 25, 50, 100].find((p) => total / p <= caberia) ?? 100;
+  const lista = [];
+  for (let e = 0; e <= total; e += passo) lista.push(e);
+  return lista;
+}
+
+function dominio(series, fixo) {
+  if (fixo) return fixo;
+  let min = Infinity;
+  let max = -Infinity;
+  for (const s of series) {
+    for (const v of s.valores) {
+      if (Number.isFinite(v)) {
+        if (v < min) min = v;
+        if (v > max) max = v;
+      }
+    }
+  }
+  if (!Number.isFinite(min)) return [0, 1];
+  if (min === max) return [min - 1, max + 1];
+  const folga = (max - min) * 0.08;
+  return [min - folga, max + folga];
+}
+
+function no(tag, atributos = {}, pai) {
+  const elemento = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(atributos)) {
+    if (v != null) elemento.setAttribute(k, v);
+  }
+  pai?.append(elemento);
+  return elemento;
+}
+
+// Redesenha quando o contêiner muda de largura.
+export function responsivo(alvo, desenhar) {
+  let largura = 0;
+  let api = null;
+  let epocaAtual = null;
+  const observador = new ResizeObserver(([entrada]) => {
+    const nova = Math.round(entrada.contentRect.width);
+    if (nova === largura || nova === 0) return;
+    largura = nova;
+    api = desenhar(nova);
+    if (epocaAtual != null) api?.cursor?.(epocaAtual);
+  });
+  observador.observe(alvo);
+  return {
+    cursor(epoca) {
+      epocaAtual = epoca;
+      api?.cursor?.(epoca);
+    },
+    desligar: () => observador.disconnect(),
+  };
+}
+
+// Converte a posição do ponteiro em época e repassa enquanto o botão estiver pressionado.
+function arrastarEpoca(svg, x, total, aoEscolher, guia) {
+  if (!aoEscolher) return;
+  let pressionado = false;
+  const epocaDe = (evento) => {
+    const caixa = svg.getBoundingClientRect();
+    const px = ((evento.clientX - caixa.left) / caixa.width) * svg.viewBox.baseVal.width;
+    return Math.max(0, Math.min(total, Math.round(x.inversa(px))));
+  };
+  svg.addEventListener("pointerdown", (evento) => {
+    pressionado = true;
+    svg.setPointerCapture(evento.pointerId);
+    aoEscolher(epocaDe(evento));
+  });
+  svg.addEventListener("pointermove", (evento) => {
+    const epoca = epocaDe(evento);
+    if (guia) {
+      guia.setAttribute("transform", `translate(${x(epoca)},0)`);
+      guia.style.opacity = 1;
+    }
+    if (pressionado) aoEscolher(epoca);
+  });
+  svg.addEventListener("pointerup", () => (pressionado = false));
+  svg.addEventListener("pointerleave", () => {
+    if (guia) guia.style.opacity = 0;
+  });
+  svg.style.cursor = "crosshair";
+  svg.style.touchAction = "pan-y";
+}
+
+// ------------------------------------------------------------------ linhas
+
+/**
+ * series: [{ nome, valores, cor, tracejado }]
+ * opcoes: { altura, dominioY, formatoY, aoEscolherEpoca, legenda (elemento), formatoLegenda }
+ */
+export function linhas(alvo, series, opcoes = {}) {
+  const { altura = 220, dominioY, formatoY, aoEscolherEpoca, legenda, formatoLegenda = compacto, zero = false } = opcoes;
+  const total = Math.max(...series.map((s) => s.valores.length)) - 1;
+
+  return responsivo(alvo, (largura) => {
+    alvo.replaceChildren();
+    const m = { topo: 12, direita: 14, base: 28, esquerda: 48 };
+    const svg = no("svg", {
+      viewBox: `0 0 ${largura} ${altura}`,
+      width: largura,
+      height: altura,
+      class: "grafico",
+      role: "img",
+      "aria-label": opcoes.descricao ?? series.map((s) => s.nome).join(", "),
+    }, alvo);
+
+    const [y0, y1] = dominio(series, dominioY);
+    const x = linear([0, Math.max(total, 1)], [m.esquerda, largura - m.direita]);
+    const y = linear([y0, y1], [altura - m.base, m.topo]);
+
+    const eixos = no("g", { class: "grafico__eixos" }, svg);
+    const marcasY = marcas(y0, y1, altura > 180 ? 5 : 3);
+    const formato = formatoY ?? formatoDasMarcas(marcasY);
+    for (const v of marcasY) {
+      no("line", { x1: m.esquerda, x2: largura - m.direita, y1: y(v), y2: y(v), class: v === 0 && zero ? "grafico__zero" : "grafico__grade" }, eixos);
+      const rotulo = no("text", { x: m.esquerda - 8, y: y(v), class: "grafico__rotulo", "text-anchor": "end", "dominant-baseline": "middle" }, eixos);
+      rotulo.textContent = formato(v);
+    }
+    for (const e of marcasDeEpoca(total, largura - m.esquerda - m.direita)) {
+      no("line", { x1: x(e), x2: x(e), y1: altura - m.base, y2: altura - m.base + 4, class: "grafico__tique" }, eixos);
+      const rotulo = no("text", { x: x(e), y: altura - m.base + 17, class: "grafico__rotulo", "text-anchor": "middle" }, eixos);
+      rotulo.textContent = e;
+    }
+    no("line", { x1: m.esquerda, x2: largura - m.direita, y1: altura - m.base, y2: altura - m.base, class: "grafico__base" }, eixos);
+
+    const guia = no("g", { class: "grafico__guia", style: "opacity:0" }, svg);
+    no("line", { y1: m.topo, y2: altura - m.base }, guia);
+
+    const caminhos = no("g", { class: "grafico__series" }, svg);
+    for (const s of series) {
+      const d = s.valores
+        .map((v, i) => (Number.isFinite(v) ? `${i === 0 || !Number.isFinite(s.valores[i - 1]) ? "M" : "L"}${x(i).toFixed(1)},${y(v).toFixed(1)}` : ""))
+        .join("");
+      no("path", {
+        d,
+        class: "grafico__linha",
+        style: `stroke:${s.cor}`,
+        "stroke-dasharray": s.tracejado ? "5 4" : null,
+        pathLength: s.tracejado ? null : 1, // permite desenhar a linha na chegada do resultado
+        "stroke-width": s.largura ?? 1.75,
+      }, caminhos);
+      if (s.valores.length === 1) {
+        no("circle", { cx: x(0), cy: y(s.valores[0]), r: 3, style: `fill:${s.cor}` }, caminhos);
+      }
+    }
+
+    const cursor = no("g", { class: "grafico__cursor" }, svg);
+    no("line", { y1: m.topo - 4, y2: altura - m.base, class: "grafico__agulha" }, cursor);
+    const pontos = series.map((s) => no("circle", { r: 3.5, class: "grafico__ponto", style: `stroke:${s.cor}` }, cursor));
+
+    arrastarEpoca(svg, x, total, aoEscolherEpoca, guia);
+
+    const api = {
+      cursor(epoca) {
+        const e = Math.min(epoca, total);
+        cursor.setAttribute("transform", `translate(${x(e)},0)`);
+        series.forEach((s, i) => {
+          const v = s.valores[e];
+          pontos[i].style.display = Number.isFinite(v) ? "" : "none";
+          if (Number.isFinite(v)) pontos[i].setAttribute("cy", y(v));
+        });
+        if (legenda) atualizarLegenda(legenda, series, e, formatoLegenda);
+      },
+    };
+    return api;
+  });
+}
+
+function atualizarLegenda(legenda, series, epoca, formato) {
+  if (legenda.childElementCount !== series.length) {
+    legenda.innerHTML = series
+      .map((s) => `
+        <li class="legenda__item">
+          <span class="legenda__amostra ${s.tracejado ? "legenda__amostra--tracejada" : ""}" style="--cor:${s.cor}"></span>
+          <span class="legenda__nome">${escapar(s.nome)}</span>
+          <span class="legenda__valor"></span>
+        </li>`)
+      .join("");
+  }
+  [...legenda.children].forEach((item, i) => {
+    item.querySelector(".legenda__valor").textContent = formato(series[i].valores[epoca]);
+  });
+}
+
+// ------------------------------------------------------------------ barras
+
+export function barras(alvo, valores, opcoes = {}) {
+  // valores[i] corresponde à época i + 1 (variação entre i e i + 1).
+  const { altura = 140, aoEscolherEpoca, descricao } = opcoes;
+  const total = valores.length;
+
+  return responsivo(alvo, (largura) => {
+    alvo.replaceChildren();
+    const m = { topo: 10, direita: 14, base: 26, esquerda: 48 };
+    const svg = no("svg", { viewBox: `0 0 ${largura} ${altura}`, width: largura, height: altura, class: "grafico", role: "img", "aria-label": descricao }, alvo);
+    const maximo = Math.max(...valores.filter(Number.isFinite), 1e-12);
+    const x = linear([0, total], [m.esquerda, largura - m.direita]);
+    const y = linear([0, maximo * 1.08], [altura - m.base, m.topo]);
+    const passo = (largura - m.esquerda - m.direita) / Math.max(total, 1);
+    const larguraBarra = Math.max(1, passo * (passo > 6 ? 0.62 : 0.8));
+
+    const eixos = no("g", { class: "grafico__eixos" }, svg);
+    const marcasY = marcas(0, maximo * 1.08, 3);
+    const formato = formatoDasMarcas(marcasY);
+    for (const v of marcasY) {
+      no("line", { x1: m.esquerda, x2: largura - m.direita, y1: y(v), y2: y(v), class: "grafico__grade" }, eixos);
+      no("text", { x: m.esquerda - 8, y: y(v), class: "grafico__rotulo", "text-anchor": "end", "dominant-baseline": "middle" }, eixos).textContent = formato(v);
+    }
+    for (const e of marcasDeEpoca(total, largura - m.esquerda - m.direita)) {
+      if (e === 0) continue;
+      no("text", { x: x(e - 0.5), y: altura - m.base + 17, class: "grafico__rotulo", "text-anchor": "middle" }, eixos).textContent = e;
+    }
+
+    const grupo = no("g", {}, svg);
+    const retangulos = valores.map((v, i) =>
+      no("rect", {
+        x: x(i) + (passo - larguraBarra) / 2,
+        y: y(v),
+        width: larguraBarra,
+        height: Math.max(0, altura - m.base - y(v)),
+        class: "grafico__barra",
+        rx: larguraBarra > 4 ? 1.5 : 0,
+      }, grupo),
+    );
+    no("line", { x1: m.esquerda, x2: largura - m.direita, y1: altura - m.base, y2: altura - m.base, class: "grafico__base" }, svg);
+
+    // A época e corresponde à barra e − 1; o eixo vai de 0 a total para alinhar com as linhas.
+    const xEpoca = linear([0, total], [m.esquerda, largura - m.direita]);
+    arrastarEpoca(svg, { ...xEpoca, inversa: (p) => xEpoca.inversa(p) + 0.5 }, total, aoEscolherEpoca);
+
+    return {
+      cursor(epoca) {
+        retangulos.forEach((r, i) => r.classList.toggle("grafico__barra--atual", i === epoca - 1));
+      },
+    };
+  });
+}
+
+// ------------------------------------------------------------ mapa de calor
+
+export function corDoPeso(valor, maximo) {
+  if (!Number.isFinite(valor) || maximo === 0) return "var(--neutro-mapa)";
+  const p = Math.min(100, (Math.abs(valor) / maximo) * 100);
+  const sinal = valor >= 0 ? "var(--positivo)" : "var(--negativo)";
+  return `color-mix(in oklab, ${sinal} ${p.toFixed(1)}%, var(--neutro-mapa))`;
+}
+
+/**
+ * Mapa linhas × colunas. Cada linha é um neurônio (ou filtro), cada coluna um peso de entrada.
+ * opcoes: { maximo, rotulosLinhas, rotulosColunas, selecionada, aoEscolherLinha, valores (mostrar números), titulo }
+ */
+export function mapaDeCalor(alvo, matriz, opcoes = {}) {
+  const { maximo, rotulosLinhas = [], rotulosColunas, selecionada = null, aoEscolherLinha, mostrarValores = false, rotulo } = opcoes;
+  const linhasN = matriz.length;
+  const colunasN = matriz[0]?.length ?? 0;
+  const escala = maximo ?? Math.max(...matriz.flat().map(Math.abs), 1e-12);
+
+  const grade = document.createElement("div");
+  grade.className = "mapa";
+  grade.style.setProperty("--colunas", colunasN);
+  grade.style.setProperty("--linhas", linhasN);
+  if (mostrarValores) grade.classList.add("mapa--valores");
+  grade.setAttribute("role", "img");
+  grade.setAttribute("aria-label", rotulo ?? `Mapa de ${linhasN} por ${colunasN} pesos`);
+
+  if (rotulosColunas) {
+    const cabeca = document.createElement("div");
+    cabeca.className = "mapa__linha mapa__cabeca";
+    cabeca.setAttribute("aria-hidden", "true");
+    for (const texto of rotulosColunas) {
+      const celula = document.createElement("span");
+      celula.className = "mapa__rotulo";
+      const [letra, indice] = [texto[0], texto.slice(1)];
+      const variavel = document.createElement("i");
+      variavel.className = "mat";
+      variavel.textContent = letra;
+      celula.append(variavel);
+      if (indice) {
+        const sub = document.createElement("sub");
+        sub.textContent = indice;
+        celula.append(sub);
+      }
+      cabeca.append(celula);
+    }
+    grade.append(cabeca);
+  }
+  const inicioLinhas = grade.childElementCount;
+
+  matriz.forEach((linha, i) => {
+    const fila = document.createElement(aoEscolherLinha ? "button" : "div");
+    fila.className = "mapa__linha";
+    if (aoEscolherLinha) {
+      fila.type = "button";
+      fila.setAttribute("aria-label", `Inspecionar ${rotulosLinhas[i] ?? `neurônio ${i + 1}`}`);
+      fila.setAttribute("aria-pressed", String(i === selecionada));
+      fila.addEventListener("click", () => aoEscolherLinha(i));
+    }
+    for (const valor of linha) {
+      const celula = document.createElement("span");
+      celula.className = "mapa__celula";
+      celula.style.background = corDoPeso(valor, escala);
+      if (mostrarValores) {
+        celula.textContent = decimal(valor, 2);
+        if (Math.abs(valor) / escala > 0.55) celula.classList.add("mapa__celula--escura");
+      }
+      celula.title = decimal(valor, 4);
+      fila.append(celula);
+    }
+    grade.append(fila);
+  });
+
+  alvo.replaceChildren(grade);
+  return {
+    selecionar(i) {
+      [...grade.children].slice(inicioLinhas).forEach((fila, j) => fila.setAttribute("aria-pressed", String(i === j)));
+    },
+    preencher(novaMatriz) {
+      novaMatriz.forEach((linha, i) => {
+        const celulas = grade.children[inicioLinhas + i].children;
+        linha.forEach((valor, j) => {
+          celulas[j].style.background = corDoPeso(valor, escala);
+          if (mostrarValores) {
+            celulas[j].textContent = decimal(valor, 2);
+            celulas[j].classList.toggle("mapa__celula--escura", Math.abs(valor) / escala > 0.55);
+          }
+          celulas[j].title = decimal(valor, 4);
+        });
+      });
+    },
+  };
+}
+
+// --------------------------------------------------------------- dispersão
+
+/**
+ * Pontos de treino em dois atributos, regiões de decisão na época da régua e
+ * retas de um neurônio em épocas fixas.
+ * desenhar(epoca) é chamado a cada movimento da régua.
+ */
+export function dispersao(alvo, { pontos, classes, regioes, retas, rotuloX, rotuloY }) {
+  const altura = 360;
+  let desenharEpoca = () => {};
+
+  const ctrl = responsivo(alvo, (largura) => {
+    alvo.replaceChildren();
+    const lado = Math.min(largura, 560);
+    const alt = Math.min(altura, lado);
+    const m = { topo: 10, direita: 12, base: 34, esquerda: 60 };
+    const svg = no("svg", {
+      viewBox: `0 0 ${largura} ${alt}`, width: largura, height: alt, class: "grafico grafico--dispersao", role: "img",
+      "aria-label": `Pontos de treino por ${rotuloX} e ${rotuloY}, com a fronteira de decisão`,
+    }, alvo);
+
+    const xs = pontos.map((p) => p[0]);
+    const ys = pontos.map((p) => p[1]);
+    const ext = (v) => {
+      const min = Math.min(...v);
+      const max = Math.max(...v);
+      const folga = (max - min || 1) * 0.08;
+      return [min - folga, max + folga];
+    };
+    const dx = ext(xs);
+    const dy = ext(ys);
+    const x = linear(dx, [m.esquerda, largura - m.direita]);
+    const y = linear(dy, [alt - m.base, m.topo]);
+
+    const clip = `recorte-${Math.random().toString(36).slice(2, 8)}`;
+    const defs = no("defs", {}, svg);
+    no("rect", { x: m.esquerda, y: m.topo, width: largura - m.esquerda - m.direita, height: alt - m.topo - m.base }, no("clipPath", { id: clip }, defs));
+
+    const area = no("g", { "clip-path": `url(#${clip})` }, svg);
+    const camadaRegioes = no("g", { class: "dispersao__regioes", "shape-rendering": "crispEdges" }, area);
+
+    const eixos = no("g", { class: "grafico__eixos" }, svg);
+    const marcasX = marcas(...dx, 5);
+    const formatoX = formatoDasMarcas(marcasX);
+    for (const v of marcasX) {
+      no("line", { x1: x(v), x2: x(v), y1: m.topo, y2: alt - m.base, class: v === 0 ? "grafico__zero" : "grafico__grade" }, eixos);
+      no("text", { x: x(v), y: alt - m.base + 15, class: "grafico__rotulo", "text-anchor": "middle" }, eixos).textContent = formatoX(v);
+    }
+    const marcasY = marcas(...dy, 5);
+    const formatoY = formatoDasMarcas(marcasY);
+    for (const v of marcasY) {
+      no("line", { x1: m.esquerda, x2: largura - m.direita, y1: y(v), y2: y(v), class: v === 0 ? "grafico__zero" : "grafico__grade" }, eixos);
+      no("text", { x: m.esquerda - 8, y: y(v), class: "grafico__rotulo", "text-anchor": "end", "dominant-baseline": "middle" }, eixos).textContent = formatoY(v);
+    }
+    no("text", { x: largura - m.direita, y: alt - 4, class: "grafico__rotulo grafico__rotulo--eixo", "text-anchor": "end" }, eixos).textContent = `${rotuloX} (padronizado) →`;
+    const ry = no("text", { x: 0, y: 0, class: "grafico__rotulo grafico__rotulo--eixo", "text-anchor": "end", transform: `translate(11,${m.topo}) rotate(-90)` }, eixos);
+    ry.textContent = `${rotuloY} (padronizado) →`;
+
+    const camadaPontos = no("g", { class: "dispersao__pontos" }, area);
+    pontos.forEach(([px, py, classe]) => {
+      no("circle", { cx: x(px).toFixed(1), cy: y(py).toFixed(1), r: 3.6, class: "dispersao__ponto", style: `fill:${SERIES[classe % 10]}` }, camadaPontos);
+    });
+
+    const camadaRetas = no("g", { class: "dispersao__retas" }, area);
+    const camadaRotulos = no("g", { class: "dispersao__rotulos" }, svg);
+
+    // Reta w_x·x + w_y·y + b = 0 recortada à área do gráfico.
+    function segmento(wx, wy, b) {
+      const [x0, x1] = dx;
+      const [y0, y1] = dy;
+      const pontosReta = [];
+      if (Math.abs(wy) > 1e-12) {
+        for (const xv of [x0, x1]) pontosReta.push([xv, -(wx * xv + b) / wy]);
+      }
+      if (Math.abs(wx) > 1e-12) {
+        for (const yv of [y0, y1]) pontosReta.push([-(wy * yv + b) / wx, yv]);
+      }
+      const dentro = pontosReta.filter(([a, c]) => a >= x0 - 1e-9 && a <= x1 + 1e-9 && c >= y0 - 1e-9 && c <= y1 + 1e-9);
+      if (dentro.length < 2) return null;
+      dentro.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+      return [dentro[0], dentro.at(-1)];
+    }
+
+    // Retas fixas (épocas selecionadas), mais clara a mais antiga.
+    camadaRetas.replaceChildren();
+    camadaRotulos.replaceChildren();
+    retas.fixas.forEach(({ epoca, w }, i) => {
+      const s = segmento(...w);
+      if (!s) return;
+      const intensidade = 0.25 + (0.6 * i) / Math.max(1, retas.fixas.length - 1);
+      no("line", {
+        x1: x(s[0][0]), y1: y(s[0][1]), x2: x(s[1][0]), y2: y(s[1][1]),
+        class: "dispersao__reta", style: `opacity:${intensidade.toFixed(2)}`,
+      }, camadaRetas);
+      const [lx, ly] = s[1];
+      no("text", {
+        x: Math.min(x(lx), largura - m.direita - 2), y: Math.max(y(ly), m.topo + 10) - 4,
+        class: "dispersao__rotulo-reta", "text-anchor": "end", style: `opacity:${Math.min(1, intensidade + 0.2).toFixed(2)}`,
+      }, camadaRotulos).textContent = `ép. ${epoca}`;
+    });
+    const retaAtual = no("line", { class: "dispersao__reta dispersao__reta--atual" }, camadaRetas);
+
+    // Regiões: grade grossa colorida pela classe prevista na época da régua.
+    const resolucao = Math.max(24, Math.round((largura - m.esquerda - m.direita) / 9));
+    const passoX = (dx[1] - dx[0]) / resolucao;
+    const linhasR = Math.round(resolucao * (alt - m.topo - m.base) / (largura - m.esquerda - m.direita));
+    const passoY = (dy[1] - dy[0]) / linhasR;
+    const celulas = [];
+    for (let i = 0; i < resolucao; i++) {
+      for (let j = 0; j < linhasR; j++) {
+        const cx = dx[0] + (i + 0.5) * passoX;
+        const cy = dy[0] + (j + 0.5) * passoY;
+        const r = no("rect", {
+          x: x(dx[0] + i * passoX).toFixed(1),
+          y: y(dy[0] + (j + 1) * passoY).toFixed(1),
+          width: (x(dx[0] + passoX) - x(dx[0]) + 0.6).toFixed(1),
+          height: (y(dy[0]) - y(dy[0] + passoY) + 0.6).toFixed(1),
+        }, camadaRegioes);
+        celulas.push({ r, cx, cy, classe: -1 });
+      }
+    }
+
+    desenharEpoca = (epoca) => {
+      for (const c of celulas) {
+        const classe = regioes(epoca, c.cx, c.cy);
+        if (classe !== c.classe) {
+          c.classe = classe;
+          c.r.style.fill = `color-mix(in oklab, ${SERIES[classe % 10]} 13%, transparent)`;
+        }
+      }
+      const w = retas.naEpoca(epoca);
+      const s = w && segmento(...w);
+      retaAtual.style.display = s ? "" : "none";
+      if (s) {
+        retaAtual.setAttribute("x1", x(s[0][0]));
+        retaAtual.setAttribute("y1", y(s[0][1]));
+        retaAtual.setAttribute("x2", x(s[1][0]));
+        retaAtual.setAttribute("y2", y(s[1][1]));
+      }
+    };
+
+    return { cursor: (epoca) => desenharEpoca(epoca) };
+  });
+
+  return ctrl;
+}
+
+export function legendaDeClasses(classes) {
+  return classes
+    .map((nome, i) => `<li class="legenda__item"><span class="legenda__ponto" style="--cor:${SERIES[i % 10]}"></span><span class="legenda__nome">${escapar(nome)}</span></li>`)
+    .join("");
+}
