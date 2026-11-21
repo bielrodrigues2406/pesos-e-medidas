@@ -4,7 +4,7 @@ import { trajetoria } from "./api.js";
 import { criarEsquema, legendaDoEsquema } from "./esquema.js";
 import { assinar, definir, estado, limparOuvintes } from "./estado.js";
 import { classeDoSinal, comSinal, decimal, escapar, inteiro, porcentagem, segundos } from "./formato.js";
-import { SERIES, barras, corDoPeso, dispersao, ladrilho, legendaDeClasses, linhas, mapaDeCalor } from "./graficos.js";
+import { SERIES, barras, corDoPeso, dispersao, imagemCinza, ladrilho, legendaDeClasses, linhas, mapaDeCalor } from "./graficos.js";
 import { criarRegua } from "./regua.js";
 
 const MAX_SERIES = 8;
@@ -116,6 +116,7 @@ export function desenharResultado(alvo, resultado, catalogo) {
   desenharCamadas(alvo.querySelector("#camadas-mapa"), resultado, irPara);
   if (ehPerceptron) desenharFronteira(alvo.querySelector("#fronteira"), resultado);
   if (temConta) desenharConta(alvo.querySelector("#conta"), resultado);
+  if (resultado.cnn) desenharFiltros(alvo.querySelector("#secao-filtros"), resultado);
   desenharConfusao(alvo.querySelector("#confusao"), resultado);
 
   const epocaFinal = estado.epoca;
@@ -603,6 +604,96 @@ function desenharFronteira(alvo, r) {
   assinar("foco", () => montar());
   desligaveis.push({ desligar: () => grafico?.desligar() });
   montar();
+}
+
+// --------------------------------------------------------------- filtros
+
+function desenharFiltros(alvo, r) {
+  const { filtros, kernel, amostra, forma_mapa: formaMapa } = r.cnn;
+  const forma = [kernel, kernel];
+  const achatar = (f) => f.flat();
+  const total = filtros.length - 1;
+  const escala = Math.max(...filtros[0].flat(2).map(Math.abs), ...filtros[total].flat(2).map(Math.abs), 1e-12);
+  const deltas = filtros[0].map((f, j) => achatar(f).map((v, i) => achatar(filtros[total][j])[i] - v));
+  const escalaDelta = Math.max(...deltas.flat().map(Math.abs), 1e-12);
+  const { classes } = r.base;
+
+  alvo.innerHTML = `
+    <div class="secao__cabeca">
+      <h2 class="secao__titulo" id="t-filtros">Filtros da convolução</h2>
+      <p class="secao__texto">Cada filtro ${kernel}×${kernel} desliza pela imagem e responde forte onde o desenho parece com ele. Âmbar soma o pixel, azul subtrai.</p>
+    </div>
+    <div class="filtros">
+      <div class="filtros__grade" role="list"></div>
+      <div class="escala-cor" aria-hidden="true">
+        <span>${comSinal(-escala, 2)}</span><span class="escala-cor__barra"></span><span>${comSinal(escala, 2)}</span>
+      </div>
+    </div>
+    <figure class="figura amostra">
+      <figcaption class="figura__titulo">Um dígito do teste passando pelos filtros
+        <span class="figura__nota">classe real ${escapar(classes[amostra.classe])}, prevista ${escapar(classes[amostra.prevista])}; mapas ${formaMapa.join("×")} depois da ativação</span></figcaption>
+      <div class="amostra__corpo">
+        <div class="amostra__entrada"></div>
+        <div class="amostra__mapas">
+          <p class="amostra__rotulo">Antes do treino</p>
+          <div class="amostra__linha" data-mapas="iniciais"></div>
+          <p class="amostra__rotulo">Depois do treino</p>
+          <div class="amostra__linha" data-mapas="finais"></div>
+        </div>
+      </div>
+    </figure>`;
+
+  const grade = alvo.querySelector(".filtros__grade");
+  const naRegua = [];
+  filtros[0].forEach((inicial, j) => {
+    const item = document.createElement("button");
+    item.type = "button";
+    item.className = "filtro";
+    item.setAttribute("role", "listitem");
+    item.setAttribute("aria-label", `Inspecionar o filtro ${j + 1}`);
+    item.addEventListener("click", () => definir("foco", { camada: 0, neuronio: j }));
+
+    const quadro = (titulo, tile) => {
+      const coluna = document.createElement("span");
+      coluna.className = "filtro__quadro";
+      const legenda = document.createElement("span");
+      legenda.className = "filtro__legenda";
+      legenda.textContent = titulo;
+      coluna.append(tile, legenda);
+      return coluna;
+    };
+    const atual = ladrilho(achatar(filtros[total][j]), forma, escala, `Filtro ${j + 1} na época da régua`);
+    naRegua.push(atual);
+    const nome = document.createElement("span");
+    nome.className = "filtro__nome";
+    nome.textContent = `Filtro ${j + 1}`;
+    item.append(
+      nome,
+      quadro("época 0", ladrilho(achatar(inicial), forma, escala, `Filtro ${j + 1} inicial`)),
+      quadro("na régua", atual),
+      quadro("Δ total", ladrilho(deltas[j], forma, escalaDelta, `Variação do filtro ${j + 1}`)),
+    );
+    grade.append(item);
+  });
+
+  assinar("epoca", (e) => {
+    naRegua.forEach((tile, j) => {
+      const valores = achatar(filtros[e][j]);
+      [...tile.children].forEach((pixel, i) => (pixel.style.background = corDoPeso(valores[i], escala)));
+    });
+  });
+  const marcar = (foco) => [...grade.children].forEach((item, j) =>
+    item.setAttribute("aria-pressed", String(foco.camada === 0 && foco.neuronio === j)));
+  assinar("foco", marcar);
+  marcar(estado.foco);
+
+  alvo.querySelector(".amostra__entrada").append(imagemCinza(amostra.imagem.flat(), r.base.forma_imagem, "Imagem de entrada"));
+  for (const momento of ["iniciais", "finais"]) {
+    const linha = alvo.querySelector(`[data-mapas="${momento}"]`);
+    amostra[`mapas_${momento}`].forEach((mapa, j) => {
+      linha.append(imagemCinza(mapa.flat(), formaMapa, `Mapa do filtro ${j + 1}, ${momento === "iniciais" ? "antes" : "depois"} do treino`));
+    });
+  }
 }
 
 // ---------------------------------------------------------- conta manual

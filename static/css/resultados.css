@@ -76,34 +76,122 @@
 
 .vazio {
   display: grid;
-  gap: var(--e-4);
-  max-width: 60rem;
-  padding-top: var(--e-4);
+  gap: var(--e-8);
+  max-width: 82rem;
+}
+
+/* Capa: a fotografia da agulha carrega a metáfora; o título ocupa o vazio à esquerda. */
+.capa {
+  position: relative;
+  display: grid;
+  align-items: end;
+  min-height: clamp(15rem, 26vw, 22rem);
+  border-radius: var(--raio-painel);
+  overflow: hidden;
+  background: oklch(0.88 0.008 240);
+  isolation: isolate;
+}
+
+.capa__imagem {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 62% 50%;
+}
+
+.capa::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(90deg, oklch(0.93 0.006 240 / 0.92) 0%, oklch(0.93 0.006 240 / 0.55) 38%, transparent 62%);
+}
+
+.capa__texto {
+  display: grid;
+  gap: var(--e-3);
+  max-width: 30rem;
+  padding: var(--e-8) var(--e-8) var(--e-8);
 }
 
 .vazio__titulo {
   font-size: var(--texto-display);
   font-weight: 620;
-  font-stretch: 88%;
-  letter-spacing: -0.022em;
-  line-height: 1.05;
+  font-stretch: 86%;
+  letter-spacing: -0.024em;
+  line-height: 1.04;
 }
 
-.vazio__texto {
-  max-width: 54ch;
-  font-size: var(--texto-18);
+.capa__apoio {
+  max-width: 40ch;
   color: var(--tinta-2);
-  line-height: 1.5;
+  font-size: var(--texto-15);
+}
+
+@media (max-width: 40rem) {
+  .capa {
+    min-height: 18rem;
+  }
+
+  .capa::before {
+    background: linear-gradient(0deg, oklch(0.93 0.006 240 / 0.95) 0%, oklch(0.93 0.006 240 / 0.6) 55%, transparent 85%);
+  }
+
+  .capa__texto {
+    padding: var(--e-5);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .capa__imagem {
+    animation: assentar 1600ms var(--curva-saida) both;
+  }
+
+  .capa__texto {
+    animation: surgir 700ms var(--curva-saida) 120ms both;
+  }
+}
+
+@keyframes assentar {
+  from {
+    opacity: 0;
+    transform: scale(1.05) translateX(1.5%);
+  }
+}
+
+.previa {
+  display: grid;
+  gap: var(--e-4);
+}
+
+.previa__cabeca {
+  display: grid;
+  gap: var(--e-1);
+}
+
+.previa__titulo {
+  font-size: var(--texto-22);
+  font-weight: 620;
+  font-stretch: 92%;
+  letter-spacing: -0.01em;
+}
+
+.previa__texto {
+  max-width: 62ch;
+  color: var(--tinta-2);
+  font-size: var(--texto-15);
 }
 
 .vazio__dica {
-  max-width: 62ch;
+  max-width: 68ch;
   color: var(--tinta-3);
   font-size: var(--texto-14);
 }
 
 .esquema--grande {
-  margin: var(--e-6) 0 var(--e-4);
   padding: var(--e-6) var(--e-4) var(--e-2);
   border: 1px solid var(--fio);
   border-radius: var(--raio-painel);
@@ -1475,4 +1563,92 @@ button.mapa__linha:hover {
 @keyframes acender-mapa {
   0% { stroke: var(--agulha); fill: var(--agulha-suave); }
   100% { stroke: var(--tinta); fill: var(--folha); }
+}
+
+/* ------------------------------------------------------------- filtros */
+
+.filtros {
+  display: grid;
+  gap: var(--e-4);
+}
+
+.filtros__grade {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: var(--e-3);
+}
+
+.filtro {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--e-2) var(--e-3);
+  padding: var(--e-3);
+  border: 1px solid var(--fio);
+  border-radius: var(--raio-painel);
+  background: var(--folha);
+  text-align: left;
+  transition: border-color var(--rapido) ease-out;
+}
+
+.filtro:hover {
+  border-color: var(--tinta-3);
+}
+
+.filtro[aria-pressed="true"] {
+  border-color: var(--agulha);
+  box-shadow: 0 0 0 1px var(--agulha);
+}
+
+.filtro__nome {
+  grid-column: 1 / -1;
+  font-size: var(--texto-13);
+  font-weight: 600;
+}
+
+.filtro__quadro {
+  display: grid;
+  gap: var(--e-1);
+}
+
+.filtro__legenda {
+  font-size: var(--texto-11);
+  color: var(--tinta-3);
+}
+
+.amostra__corpo {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr);
+  gap: var(--e-6);
+  align-items: start;
+}
+
+@media (max-width: 40rem) {
+  .amostra__corpo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .amostra__entrada {
+    max-width: 9rem;
+  }
+}
+
+.amostra__mapas {
+  display: grid;
+  gap: var(--e-2);
+}
+
+.amostra__rotulo {
+  font-size: var(--texto-12);
+  color: var(--tinta-3);
+}
+
+.amostra__linha {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(3.5rem, 1fr));
+  gap: var(--e-2);
+  margin-bottom: var(--e-2);
+}
+
+.ladrilho--cinza {
+  outline-color: var(--fio-forte);
 }

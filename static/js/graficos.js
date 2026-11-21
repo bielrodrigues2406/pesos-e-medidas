@@ -389,7 +389,7 @@ export function ladrilho(valores, [linhasN, colunasN], escala, rotulo) {
   return grade;
 }
 
-// Escala de cinza para imagens de entrada (0 = papel, 1 = tinta).
+// Escala de cinza do menor (papel) ao maior valor (tinta) da própria imagem.
 export function imagemCinza(valores, [linhasN, colunasN], rotulo) {
   const grade = document.createElement("span");
   grade.className = "ladrilho ladrilho--cinza";
@@ -397,10 +397,11 @@ export function imagemCinza(valores, [linhasN, colunasN], rotulo) {
   grade.style.setProperty("--linhas", linhasN);
   grade.setAttribute("role", "img");
   if (rotulo) grade.setAttribute("aria-label", rotulo);
-  const maximo = Math.max(...valores, 1e-12);
+  const minimo = Math.min(...valores);
+  const amplitude = Math.max(...valores) - minimo || 1;
   for (const valor of valores) {
     const pixel = document.createElement("span");
-    pixel.style.background = `color-mix(in oklab, var(--tinta) ${((valor / maximo) * 100).toFixed(1)}%, var(--folha))`;
+    pixel.style.background = `color-mix(in oklab, var(--tinta) ${(((valor - minimo) / amplitude) * 100).toFixed(1)}%, var(--folha))`;
     grade.append(pixel);
   }
   return grade;
