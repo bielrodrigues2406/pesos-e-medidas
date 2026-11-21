@@ -371,6 +371,41 @@ export function mapaDeCalor(alvo, matriz, opcoes = {}) {
   };
 }
 
+// ---------------------------------------------------------------- ladrilhos
+
+/** Um vetor de pesos redesenhado na forma da imagem de entrada (ou do kernel). */
+export function ladrilho(valores, [linhasN, colunasN], escala, rotulo) {
+  const grade = document.createElement("span");
+  grade.className = "ladrilho";
+  grade.style.setProperty("--colunas", colunasN);
+  grade.style.setProperty("--linhas", linhasN);
+  grade.setAttribute("role", "img");
+  if (rotulo) grade.setAttribute("aria-label", rotulo);
+  for (const valor of valores) {
+    const pixel = document.createElement("span");
+    pixel.style.background = corDoPeso(valor, escala);
+    grade.append(pixel);
+  }
+  return grade;
+}
+
+// Escala de cinza para imagens de entrada (0 = papel, 1 = tinta).
+export function imagemCinza(valores, [linhasN, colunasN], rotulo) {
+  const grade = document.createElement("span");
+  grade.className = "ladrilho ladrilho--cinza";
+  grade.style.setProperty("--colunas", colunasN);
+  grade.style.setProperty("--linhas", linhasN);
+  grade.setAttribute("role", "img");
+  if (rotulo) grade.setAttribute("aria-label", rotulo);
+  const maximo = Math.max(...valores, 1e-12);
+  for (const valor of valores) {
+    const pixel = document.createElement("span");
+    pixel.style.background = `color-mix(in oklab, var(--tinta) ${((valor / maximo) * 100).toFixed(1)}%, var(--folha))`;
+    grade.append(pixel);
+  }
+  return grade;
+}
+
 // --------------------------------------------------------------- dispersão
 
 /**

@@ -1368,3 +1368,111 @@ button.mapa__linha:hover {
     opacity: 0;
   }
 }
+
+/* ------------------------------------------------- pesos como imagem */
+
+.ladrilhos-figura {
+  padding-top: var(--e-4);
+  border-top: 1px solid var(--fio);
+}
+
+.ladrilhos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  gap: var(--e-2);
+}
+
+.ladrilhos__item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--e-1) var(--e-2);
+  padding: var(--e-2);
+  border: 1px solid var(--fio);
+  border-radius: var(--raio-controle);
+  background: var(--folha);
+  transition: border-color var(--rapido) ease-out;
+}
+
+.ladrilhos__item:hover {
+  border-color: var(--tinta-3);
+}
+
+.ladrilhos__item[aria-pressed="true"] {
+  border-color: var(--agulha);
+  box-shadow: 0 0 0 1px var(--agulha);
+}
+
+.ladrilhos__seta {
+  color: var(--tinta-3);
+  font-size: var(--texto-12);
+}
+
+.ladrilhos__nome {
+  grid-column: 1 / -1;
+  font-size: var(--texto-12);
+  color: var(--tinta-2);
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ladrilhos__resto {
+  grid-column: 1 / -1;
+  font-size: var(--texto-13);
+  color: var(--tinta-3);
+}
+
+.ladrilho {
+  display: grid;
+  grid-template-columns: repeat(var(--colunas), 1fr);
+  aspect-ratio: calc(var(--colunas) / var(--linhas));
+  width: 100%;
+  border-radius: 2px;
+  overflow: hidden;
+  outline: 1px solid var(--fio);
+}
+
+.ladrilho > span {
+  display: block;
+  transition: background-color 90ms linear;
+}
+
+/* Onda de propagação na prévia. */
+.esquema__sinal {
+  fill: var(--agulha);
+  opacity: 0;
+}
+
+.esquema__no .esquema__circulo,
+.esquema__pilha .esquema__mapa {
+  transition: fill 600ms ease-out, stroke 600ms ease-out;
+}
+
+.esquema__no--aceso .esquema__circulo {
+  animation: acender 900ms ease-out;
+}
+
+.esquema__no--entrada.esquema__no--aceso .esquema__circulo {
+  animation-name: acender-entrada;
+}
+
+.esquema__pilha.esquema__no--aceso .esquema__mapa {
+  animation: acender-mapa 900ms ease-out;
+}
+
+@keyframes acender {
+  0% { fill: var(--agulha); stroke: var(--agulha); }
+  100% { fill: var(--folha); stroke: var(--tinta); }
+}
+
+@keyframes acender-entrada {
+  0% { fill: var(--agulha); }
+  100% { fill: var(--tinta); }
+}
+
+@keyframes acender-mapa {
+  0% { stroke: var(--agulha); fill: var(--agulha-suave); }
+  100% { stroke: var(--tinta); fill: var(--folha); }
+}

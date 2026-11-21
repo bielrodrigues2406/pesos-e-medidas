@@ -182,7 +182,7 @@ export function criarBancada(formulario, catalogo, { aoMudar, aoTreinar }) {
     const regras = catalogo.modelos[modelo];
     const padrao = PADROES[modelo];
 
-    if (!regras.ativacoes.includes(valor("ativacao"))) {
+    if (!regras.ativacoes.includes(valor("ativacao")) || !editados.has("ativacao")) {
       formulario.elements.ativacao.value = padrao.ativacao;
     }
     desenharAtivacoes();
@@ -265,6 +265,7 @@ export function criarBancada(formulario, catalogo, { aoMudar, aoTreinar }) {
 
   formulario.addEventListener("change", (evento) => {
     const alvo = evento.target;
+    if (alvo.name === "ativacao") editados.add("ativacao");
     if (alvo.name === "modelo") trocarModelo();
     if (alvo === el.arquivo) return enviar(alvo.files[0]);
     if (alvo.closest(".camada")) return;

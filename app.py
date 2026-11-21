@@ -14,6 +14,8 @@ app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024
 app.json.ensure_ascii = False
 app.json.sort_keys = False
+# O filtro tojson do Jinja ordena as chaves por padrão; a ordem aqui é a da interface.
+app.jinja_env.policies["json.dumps_kwargs"] = {"sort_keys": False}
 
 log = logging.getLogger(__name__)
 

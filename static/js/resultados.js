@@ -4,7 +4,7 @@ import { trajetoria } from "./api.js";
 import { criarEsquema, legendaDoEsquema } from "./esquema.js";
 import { assinar, definir, estado, limparOuvintes } from "./estado.js";
 import { classeDoSinal, comSinal, decimal, escapar, inteiro, porcentagem, segundos } from "./formato.js";
-import { SERIES, barras, dispersao, legendaDeClasses, linhas, mapaDeCalor } from "./graficos.js";
+import { SERIES, barras, corDoPeso, dispersao, ladrilho, legendaDeClasses, linhas, mapaDeCalor } from "./graficos.js";
 import { criarRegua } from "./regua.js";
 
 const MAX_SERIES = 8;
@@ -402,6 +402,12 @@ function desenharCamadas(alvo, r, irPara) {
         <div class="escala-cor" aria-hidden="true">
           <span>${comSinal(-escalaDe(c), 2)}</span><span class="escala-cor__barra"></span><span>${comSinal(escalaDe(c), 2)}</span>
         </div>
+        ${l === 0 && r.base.forma_imagem && r.config.modelo !== "cnn" ? `
+        <figure class="figura figura--sem-borda ladrilhos-figura">
+          <figcaption class="figura__titulo">Pesos de cada neurônio na forma da imagem
+            <span class="figura__nota">${ehPerceptron ? "época 0 e época da régua" : "antes e depois do treino"}, ${r.base.forma_imagem.join("×")} pixels</span></figcaption>
+          <div class="ladrilhos" data-ladrilhos></div>
+        </figure>` : ""}
         <figure class="figura figura--sem-borda camada-mapa__norma">
           <figcaption class="figura__titulo">Norma da variação dos pesos por época <span class="figura__nota">‖<i class="mat">W</i><sub>e</sub> − <i class="mat">W</i><sub>e−1</sub>‖</span></figcaption>
           <div class="figura__grafico" data-norma></div>
@@ -447,6 +453,9 @@ function desenharCamadas(alvo, r, irPara) {
       artigo.querySelectorAll(".mapa").forEach((m) => m.classList.add("mapa--com-bias"));
     }
 
+    const ladrilhos = artigo.querySelector("[data-ladrilhos]");
+    if (ladrilhos) desenharLadrilhos(ladrilhos, r, c, escala, escolher);
+
     assinar("foco", (foco) => {
       Object.values(mapas).forEach((m) => m.selecionar(foco.camada === l ? foco.neuronio : null));
     });
@@ -457,6 +466,57 @@ function desenharCamadas(alvo, r, irPara) {
     desligaveis.push(norma);
     assinar("epoca", (e) => norma.cursor(e));
   });
+}
+
+const MAX_LADRILHOS = 32;
+
+function desenharLadrilhos(alvo, r, camada, escala, escolher) {
+  const forma = r.base.forma_imagem;
+  const W = r.perceptron?.W;
+  const quantos = Math.min(camada.W_inicial.length, MAX_LADRILHOS);
+  const depois = [];
+
+  for (let i = 0; i < quantos; i++) {
+    const nome = camada.neuronios[i];
+    const item = document.createElement("button");
+    item.type = "button";
+    item.className = "ladrilhos__item";
+    item.setAttribute("aria-label", `Inspecionar ${nome}`);
+    item.addEventListener("click", () => escolher(i));
+
+    const final = W ? W.at(-1)[i] : camada.W_final[i];
+    const tileDepois = ladrilho(final, forma, escala, `${nome}, pesos ${W ? "na época da régua" : "finais"}`);
+    depois.push(tileDepois);
+    item.append(
+      ladrilho(camada.W_inicial[i], forma, escala, `${nome}, pesos iniciais`),
+      Object.assign(document.createElement("span"), { className: "ladrilhos__seta", textContent: "→", ariaHidden: "true" }),
+      tileDepois,
+      Object.assign(document.createElement("span"), { className: "ladrilhos__nome", textContent: nome }),
+    );
+    alvo.append(item);
+  }
+
+  if (camada.W_inicial.length > quantos) {
+    const resto = document.createElement("p");
+    resto.className = "ladrilhos__resto";
+    resto.textContent = `Mais ${camada.W_inicial.length - quantos} neurônios nos mapas acima.`;
+    alvo.append(resto);
+  }
+
+  const marcar = (foco) => {
+    [...alvo.querySelectorAll(".ladrilhos__item")].forEach((item, i) =>
+      item.setAttribute("aria-pressed", String(foco.camada === 0 && foco.neuronio === i)));
+  };
+  assinar("foco", marcar);
+  marcar(estado.foco);
+
+  if (W) {
+    assinar("epoca", (e) => {
+      depois.forEach((tile, i) => {
+        [...tile.children].forEach((pixel, j) => (pixel.style.background = corDoPeso(W[e][i][j], escala)));
+      });
+    });
+  }
 }
 
 function escalaDe(camada) {
