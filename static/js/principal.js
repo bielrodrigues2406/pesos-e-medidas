@@ -1,5 +1,6 @@
 // Ponto de entrada: liga a bancada, a prévia da rede e a área de resultados.
 
+import { iniciarAbertura } from "./abertura.js";
 import { treinar } from "./api.js";
 import { criarBancada } from "./bancada.js";
 import { criarEsquema } from "./esquema.js";
@@ -98,3 +99,11 @@ const bancada = criarBancada(document.getElementById("bancada"), catalogo, {
   aoTreinar: executar,
 });
 bancada.iniciar();
+
+const abertura = iniciarAbertura({
+  aoEntrar: () => document.querySelector('#bancada input[name="modelo"]:checked')?.focus({ preventScroll: true }),
+});
+document.querySelector(".topo .marca").addEventListener("click", (evento) => {
+  evento.preventDefault();
+  abertura.abrir();
+});

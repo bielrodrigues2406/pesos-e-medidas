@@ -11,9 +11,60 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/bancada.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/resultados.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/abertura.css') }}">
+  <link rel="preload" href="{{ url_for('static', filename='img/mostrador.webp') }}" as="image" type="image/webp">
   <script type="module" src="{{ url_for('static', filename='js/principal.js') }}"></script>
 </head>
-<body>
+<body class="com-abertura">
+  <section class="abertura" id="abertura" aria-labelledby="abertura-titulo">
+    <svg class="abertura__cena" viewBox="0 0 1280 720" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+      <defs>
+        <linearGradient id="agulha-brilho" x1="0" y1="-1" x2="0" y2="1">
+          <stop offset="0" stop-color="#f0694a"/>
+          <stop offset="0.45" stop-color="#d93f1c"/>
+          <stop offset="1" stop-color="#9e2a10"/>
+        </linearGradient>
+        <filter id="agulha-sombra" x="-10%" y="-200%" width="130%" height="500%">
+          <feGaussianBlur stdDeviation="3.5"/>
+        </filter>
+      </defs>
+      <image href="{{ url_for('static', filename='img/mostrador.webp') }}" width="1280" height="720"/>
+      <g class="abertura__eixo" transform="translate(1270 125)">
+        <g id="agulha-sombra-grupo" transform="translate(7 10)">
+          <polygon class="abertura__sombra" points="96,-5.6 524,-1.1 532,0 524,1.1 96,5.6" filter="url(#agulha-sombra)"/>
+        </g>
+        <g id="agulha">
+          <polygon points="96,-5.6 524,-1.1 532,0 524,1.1 96,5.6" fill="url(#agulha-brilho)"/>
+          <line x1="98" y1="-2.2" x2="521" y2="-0.45" class="abertura__reflexo"/>
+        </g>
+      </g>
+    </svg>
+    <div class="abertura__veu" aria-hidden="true"></div>
+
+    <div class="abertura__conteudo">
+      <p class="abertura__marca">
+        <svg class="marca__simbolo" viewBox="0 0 32 32" aria-hidden="true"><use href="{{ url_for('static', filename='marca.svg') }}#simbolo"/></svg>
+        Aprendizado de Máquina, trabalho integrador
+      </p>
+
+      <div class="abertura__texto">
+        <h1 class="abertura__titulo" id="abertura-titulo">Pesos e medidas</h1>
+        <ol class="abertura__historia">
+          <li>Uma rede neural é uma balança com muitos pesos.</li>
+          <li>Treinar é ajustar cada um deles, um pouco a cada época.</li>
+          <li>Aqui você acompanha cada ajuste, do primeiro ao último.</li>
+        </ol>
+        <div class="abertura__acoes">
+          <button type="button" class="abertura__entrar" id="entrar">
+            Abrir a bancada
+            <svg class="icone" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12m0 0-4.5-4.5M16 10l-4.5 4.5"/></svg>
+          </button>
+          <span class="abertura__dica">Perceptron, MLP e CNN, escritos em NumPy</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <a class="pular" href="#resultados">Pular para os resultados</a>
 
   <header class="topo">
@@ -118,24 +169,13 @@
       <div class="alerta" id="alerta" role="alert" hidden></div>
 
       <section class="vazio vazio--trocando" id="vazio" aria-labelledby="vazio-titulo">
-        <div class="capa">
-          <img class="capa__imagem" alt="" width="1280" height="720" fetchpriority="high"
-            src="{{ url_for('static', filename='img/agulha.webp') }}"
-            srcset="{{ url_for('static', filename='img/agulha-640.webp') }} 640w, {{ url_for('static', filename='img/agulha.webp') }} 1280w"
-            sizes="(max-width: 64rem) 100vw, 70vw">
-          <div class="capa__texto">
-            <h1 class="vazio__titulo" id="vazio-titulo">Treine uma rede e veja cada peso se mover.</h1>
-            <p class="capa__apoio">Perceptron, MLP e CNN, com o histórico completo de pesos e bias guardado a cada época.</p>
+        <div class="previa">
+          <div class="previa__cabeca">
+            <h1 class="previa__titulo" id="vazio-titulo">A rede que você está montando</h1>
+            <p class="previa__texto" id="vazio-texto"></p>
           </div>
-        </div>
-
-        <figure class="previa">
-          <figcaption class="previa__cabeca">
-            <span class="previa__titulo">A rede que você está montando</span>
-            <span class="previa__texto" id="vazio-texto"></span>
-          </figcaption>
           <div class="esquema esquema--grande" id="esquema-previa"></div>
-        </figure>
+        </div>
 
         <p class="vazio__dica">Depois do treino, esta área mostra as curvas de perda e acurácia, a trajetória de cada peso e bias, a norma do ajuste por camada e, conforme o modelo, a fronteira de decisão ou os filtros aprendidos.</p>
       </section>

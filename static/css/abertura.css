@@ -1,0 +1,191 @@
+/*
+ * Abertura em tela cheia. A fotografia do mostrador ocupa tudo; a agulha é
+ * desenhada por cima e reage a cada letra que "pousa" no título.
+ * Exceções registradas: serifa itálica na narrativa (voz de narrador, não ênfase
+ * dentro de título) e uma pequena sobra no pouso das letras (gesto raro, uma vez).
+ */
+
+.com-abertura {
+  overflow: hidden;
+}
+
+.abertura {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  background: oklch(0.72 0.03 245);
+  color: var(--tinta);
+  overflow: hidden;
+}
+
+.abertura[hidden] {
+  display: none;
+}
+
+.abertura__cena {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.abertura__sombra {
+  fill: oklch(0.2 0.03 250 / 0.38);
+}
+
+.abertura__reflexo {
+  stroke: oklch(1 0 0 / 0.45);
+  stroke-width: 0.9;
+  stroke-linecap: round;
+}
+
+.abertura__veu {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, oklch(0.8 0.022 245 / 0.78) 0%, oklch(0.8 0.022 245 / 0.42) 34%, transparent 58%);
+  pointer-events: none;
+}
+
+.abertura__conteudo {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-height: 100dvh;
+  padding: clamp(1.25rem, 3vw, 2.5rem) clamp(1.25rem, 5vw, 5rem);
+}
+
+.abertura__marca {
+  display: flex;
+  align-items: center;
+  gap: var(--e-3);
+  font-size: var(--texto-14);
+  color: var(--tinta-2);
+}
+
+.abertura__marca .marca__simbolo {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+.abertura__texto {
+  align-self: center;
+  display: grid;
+  gap: var(--e-8);
+  max-width: 44rem;
+  padding-bottom: 6vh;
+}
+
+.abertura__titulo {
+  font-size: clamp(3.5rem, 1.6rem + 7.4vw, 9.5rem);
+  font-weight: 600;
+  font-stretch: 72%;
+  letter-spacing: -0.02em;
+  line-height: 0.9;
+  text-wrap: balance;
+}
+
+.abertura__palavra {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.abertura__letra {
+  display: inline-block;
+  will-change: transform; /* poucas letras, animadas uma única vez */
+}
+
+.abertura__historia {
+  display: grid;
+  gap: var(--e-2);
+  font-family: var(--fonte-mat);
+  font-style: italic;
+  font-weight: 420;
+  font-size: clamp(1.15rem, 0.95rem + 0.8vw, 1.6rem);
+  line-height: 1.35;
+  color: var(--tinta-2);
+}
+
+.abertura__historia li:last-child {
+  color: var(--tinta);
+}
+
+.abertura__trecho {
+  display: inline-block;
+}
+
+.abertura__acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-4) var(--e-6);
+}
+
+.abertura__entrar {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-3);
+  min-height: 3.25rem;
+  padding: 0 var(--e-6);
+  border: 0;
+  border-radius: var(--raio-painel);
+  background: var(--tinta);
+  color: var(--tinta-inversa);
+  font-size: var(--texto-15);
+  font-weight: 600;
+  transition: background-color var(--rapido) ease-out, transform var(--rapido) ease-out;
+}
+
+.abertura__entrar .icone {
+  transition: transform var(--medio) var(--curva-saida);
+}
+
+.abertura__entrar:hover {
+  background: oklch(from var(--tinta) calc(l + 0.06) c h);
+}
+
+.abertura__entrar:hover .icone {
+  transform: translateX(3px);
+}
+
+.abertura__entrar:active {
+  transform: scale(0.98);
+}
+
+.abertura__entrar:focus-visible {
+  outline-color: var(--tinta-inversa);
+  box-shadow: 0 0 0 4px var(--agulha);
+}
+
+.abertura__dica {
+  font-size: var(--texto-13);
+  color: var(--tinta-2);
+}
+
+/* Estado inicial só quando o script vai animar: sem JS, tudo aparece pronto. */
+.abertura--animando .abertura__letra,
+.abertura--animando .abertura__trecho,
+.abertura--animando .abertura__acoes {
+  opacity: 0;
+}
+
+@media (max-width: 48rem) {
+  .abertura {
+    background: oklch(0.8 0.018 245);
+  }
+
+  .abertura__cena {
+    height: 58%;
+  }
+
+  .abertura__veu {
+    background: linear-gradient(0deg, oklch(0.8 0.018 245) 0%, oklch(0.8 0.018 245) 44%, oklch(0.8 0.018 245 / 0) 62%);
+  }
+
+  .abertura__texto {
+    align-self: end;
+    gap: var(--e-6);
+    padding-bottom: var(--e-4);
+  }
+}
