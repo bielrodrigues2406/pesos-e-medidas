@@ -43,7 +43,7 @@ function atualizarPrevia(config, base) {
   if (!base || !el.relatorio.hidden) return;
   el.vazioTexto.innerHTML = descreverPrevia(config, base);
   previa?.desligar();
-  previa = criarEsquema(el.previa, colunasDoModelo(config, base));
+  previa = criarEsquema(el.previa, colunasDoModelo(config, base), { pulsar: true });
 }
 
 function mostrarErro(mensagem) {

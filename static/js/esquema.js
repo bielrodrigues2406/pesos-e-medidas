@@ -28,12 +28,13 @@ function encurtar(texto, max = 22) {
  *   convolucao?: { filtros, kernel, forma }  // CNN: substitui a 1ª ligação por uma pilha de filtros
  * }
  */
-export function criarEsquema(alvo, desenho, { aoEscolher, foco } = {}) {
+export function criarEsquema(alvo, desenho, { aoEscolher, foco, pulsar = false } = {}) {
   let pesos = null;
   let focoAtual = foco ?? null;
   let largura = 0;
   let arestas = [];
   let circulos = [];
+  let pulso = null;
 
   function desenhar() {
     largura = alvo.clientWidth;
@@ -54,7 +55,6 @@ export function criarEsquema(alvo, desenho, { aoEscolher, foco } = {}) {
 
     const colunasDesenho = convolucao ? [colunas[0], null, ...colunas.slice(1)] : colunas;
     const x = (i) => m.esquerda + (colunasDesenho.length === 1 ? util / 2 : (i / (colunasDesenho.length - 1)) * util);
-    const yDe = (k, total) => m.topo + (altura - m.topo - m.base) * (total === 1 ? 0.5 : k / (total - 1));
 
     const posicoes = colunasDesenho.map((coluna, i) => {
       if (!coluna) return null;
@@ -72,6 +72,8 @@ export function criarEsquema(alvo, desenho, { aoEscolher, foco } = {}) {
     const gNos = no("g", { class: "esquema__nos" }, svg);
     arestas = [];
     circulos = [];
+    const etapas = colunasDesenho.slice(1).map(() => []);
+    const nosPorColuna = colunasDesenho.map(() => []);
 
     // Arestas entre colunas consecutivas: a camada i liga a coluna i à i + 1.
     // Na CNN as ligações passam pela pilha de filtros e são desenhadas como feixe.
@@ -86,11 +88,12 @@ export function criarEsquema(alvo, desenho, { aoEscolher, foco } = {}) {
           if (o.indice == null) continue;
           const linha = no("line", { x1: o.x, y1: o.y, x2: d.x, y2: d.y, class: "esquema__aresta" }, gArestas);
           arestas.push({ linha, camada, de: o.indice, para: d.indice });
+          etapas[i].push([o.x, o.y, d.x, d.y]);
         }
       }
     }
 
-    if (convolucao) desenharConvolucao(svg, gArestas, posicoes, x, altura, m);
+    if (convolucao) desenharConvolucao(svg, gArestas, posicoes, x, altura, m, etapas, nosPorColuna);
 
     // Nós.
     colunasDesenho.forEach((coluna, i) => {
@@ -101,6 +104,8 @@ export function criarEsquema(alvo, desenho, { aoEscolher, foco } = {}) {
         if (p.indice == null) {
           const t = no("text", { x: p.x, y: p.y + 4, class: "esquema__reticencias", "text-anchor": "middle" }, gNos);
           t.textContent = "⋮";
+          const mais = no("text", { x: p.x + 9, y: p.y + 4, class: "esquema__mais" }, gNos);
+          mais.textContent = `+${coluna.n - (VISIVEIS - 1)}`;
           continue;
         }
         const g = no("g", { class: "esquema__no" + (i === 0 ? " esquema__no--entrada" : "") }, gNos);
@@ -122,6 +127,7 @@ export function criarEsquema(alvo, desenho, { aoEscolher, foco } = {}) {
         no("circle", { cx: p.x, cy: p.y, r: 12, class: "esquema__alvo" }, g);
         no("circle", { cx: p.x, cy: p.y, r: i === 0 ? 4.5 : 6, class: "esquema__circulo" }, g);
         circulos.push({ g, camada: camadaDoNo, neuronio: p.indice });
+        nosPorColuna[i].push(g);
         if (i === 0 && nomesEntrada) {
           const t = no("text", { x: p.x - 12, y: p.y + 4, class: "esquema__nome", "text-anchor": "end" }, gNos);
           t.textContent = encurtar(coluna.nomes[p.indice]);
@@ -131,26 +137,25 @@ export function criarEsquema(alvo, desenho, { aoEscolher, foco } = {}) {
           t.textContent = encurtar(coluna.nomes[p.indice], 14);
         }
       }
-      if (coluna.n > VISIVEIS) {
-        const ultimo = posicoes[i].at(-1);
-        const t = no("text", { x: ultimo.x, y: ultimo.y + 22, class: "esquema__mais", "text-anchor": "middle" }, gNos);
-        t.textContent = `+${coluna.n - (VISIVEIS - 1)}`;
-      }
+
       const rotulo = no("text", { x: x(i), y: altura - 8, class: "esquema__rotulo", "text-anchor": "middle" }, svg);
       rotulo.textContent = `${coluna.n} ${coluna.rotulo}`;
     });
 
     if (pesos) pintar();
     marcarFoco();
+    pulso?.parar();
+    pulso = pulsar ? criarPulso(svg, etapas, nosPorColuna) : null;
   }
 
-  function desenharConvolucao(svg, gArestas, posicoes, x, altura, m) {
+  function desenharConvolucao(svg, gArestas, posicoes, x, altura, m, etapas, nosPorColuna) {
     const { filtros, kernel } = desenho.convolucao;
     const cx = x(1);
     const cy = (altura - m.base + m.topo) / 2;
     const lado = Math.min(46, (altura - m.topo - m.base) * 0.42);
     const pilha = Math.min(filtros, 6);
     const g = no("g", { class: "esquema__pilha" }, svg);
+    nosPorColuna[1].push(g);
     for (let k = pilha - 1; k >= 0; k--) {
       const d = k * 5;
       no("rect", { x: cx - lado / 2 + d, y: cy - lado / 2 - d, width: lado, height: lado, rx: 2, class: "esquema__mapa" }, g);
@@ -167,10 +172,12 @@ export function criarEsquema(alvo, desenho, { aoEscolher, foco } = {}) {
     for (const o of posicoes[0]) {
       if (o.indice == null) continue;
       no("line", { x1: o.x, y1: o.y, x2: cx - lado / 2, y2: cy, class: "esquema__aresta esquema__aresta--feixe" }, gArestas);
+      etapas[0].push([o.x, o.y, cx - lado / 2, cy]);
     }
     for (const d of posicoes[2] ?? []) {
       if (d.indice == null) continue;
       no("line", { x1: cx + lado / 2 + (pilha - 1) * 5, y1: cy - (pilha - 1) * 2.5, x2: d.x, y2: d.y, class: "esquema__aresta esquema__aresta--feixe" }, gArestas);
+      etapas[1].push([cx + lado / 2 + (pilha - 1) * 5, cy - (pilha - 1) * 2.5, d.x, d.y]);
     }
   }
 
@@ -225,7 +232,101 @@ export function criarEsquema(alvo, desenho, { aoEscolher, foco } = {}) {
       focoAtual = novo;
       marcarFoco();
     },
-    desligar: () => observador.disconnect(),
+    desligar() {
+      observador.disconnect();
+      pulso?.parar();
+    },
+  };
+}
+
+// Propagação para frente em loop lento: a onda sai das entradas, atravessa cada
+// camada e acende os neurônios ao chegar. Só roda visível e sem "reduzir movimento".
+const POR_ETAPA = 700;
+const PAUSA = 1300;
+const MAX_PONTOS_POR_ETAPA = 72;
+
+function criarPulso(svg, etapas, nosPorColuna) {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return null;
+
+  const grupo = no("g", { class: "esquema__pulso", "aria-hidden": "true" });
+  svg.querySelector(".esquema__nos")?.before(grupo);
+
+  const pontos = etapas.map((segmentos) => {
+    const passo = Math.max(1, Math.ceil(segmentos.length / MAX_PONTOS_POR_ETAPA));
+    return segmentos
+      .filter((_, i) => i % passo === 0)
+      .map((s) => ({ s, el: no("circle", { r: 2.4, class: "esquema__sinal", cx: s[0], cy: s[1] }, grupo), atraso: Math.random() * 0.18 }));
+  });
+
+  const periodo = etapas.length * POR_ETAPA + PAUSA;
+  let quadro = null;
+  let inicio = null;
+  let cicloAtual = -1;
+  const acesas = new Set();
+  let visivel = true;
+
+  const acender = (coluna) => {
+    for (const g of nosPorColuna[coluna] ?? []) {
+      g.classList.remove("esquema__no--aceso");
+      void g.getBoundingClientRect(); // reinicia a animação de acender
+      g.classList.add("esquema__no--aceso");
+    }
+  };
+
+  function quadroDe(agora) {
+    inicio ??= agora;
+    const t = (agora - inicio) % periodo;
+    const ciclo = Math.floor((agora - inicio) / periodo);
+    if (ciclo !== cicloAtual) {
+      cicloAtual = ciclo;
+      acesas.clear();
+    }
+    // A coluna k acende quando a onda chega a ela, ao fim da etapa k − 1.
+    for (let coluna = 0; coluna <= etapas.length; coluna++) {
+      if (t >= coluna * POR_ETAPA && !acesas.has(coluna)) {
+        acesas.add(coluna);
+        acender(coluna);
+      }
+    }
+
+    pontos.forEach((lista, etapa) => {
+      const bruto = (t - etapa * POR_ETAPA) / POR_ETAPA;
+      for (const p of lista) {
+        const local = Math.min(1, Math.max(0, (bruto - p.atraso) / (1 - p.atraso)));
+        const ativo = bruto > p.atraso && bruto < 1;
+        if (!ativo) {
+          p.el.style.opacity = 0;
+          continue;
+        }
+        const suave = local < 0.5 ? 2 * local * local : 1 - (-2 * local + 2) ** 2 / 2;
+        const [x1, y1, x2, y2] = p.s;
+        p.el.setAttribute("cx", (x1 + (x2 - x1) * suave).toFixed(1));
+        p.el.setAttribute("cy", (y1 + (y2 - y1) * suave).toFixed(1));
+        p.el.style.opacity = Math.sin(Math.PI * local).toFixed(2);
+      }
+    });
+
+    quadro = visivel && !document.hidden ? requestAnimationFrame(quadroDe) : null;
+  }
+
+  const observador = new IntersectionObserver(([entrada]) => {
+    visivel = entrada.isIntersecting;
+    if (visivel && !quadro) quadro = requestAnimationFrame(quadroDe);
+  });
+  observador.observe(svg);
+  const aoMudarAba = () => {
+    if (!document.hidden && visivel && !quadro) quadro = requestAnimationFrame(quadroDe);
+  };
+  document.addEventListener("visibilitychange", aoMudarAba);
+
+  return {
+    parar() {
+      if (quadro) cancelAnimationFrame(quadro);
+      quadro = null;
+      observador.disconnect();
+      document.removeEventListener("visibilitychange", aoMudarAba);
+      grupo.remove();
+    },
   };
 }
 
