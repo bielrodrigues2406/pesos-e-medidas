@@ -1,9 +1,11 @@
 """Bases de dados: embutidas, CSV enviado pelo usuário e pré-processamento."""
 
 import csv
-import io
+import math
+import threading
 import uuid
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Optional
 
 import numpy as np
@@ -13,6 +15,10 @@ from sklearn.model_selection import train_test_split
 
 class ErroDeDados(ValueError):
     """Problema nos dados que deve virar mensagem para o usuário."""
+
+    def __init__(self, mensagem: str, campo: str = "base"):
+        super().__init__(mensagem)
+        self.campo = campo
 
 
 @dataclass
@@ -38,6 +44,33 @@ class Base:
             "atributos": self.atributos,
             "classes": self.classes,
             "forma_imagem": list(self.forma_imagem) if self.forma_imagem else None,
+            "contagem": np.bincount(self.y, minlength=len(self.classes)).tolist(),
+            "previa": self.previa(),
+        }
+
+    def previa(self) -> dict:
+        """Miniatura feita com os próprios dados, para a lista de bases."""
+        if self.tipo == "imagem":
+            # Uma amostra real; o 3 tem traço reconhecível mesmo em 8×8.
+            indice = int(np.flatnonzero(self.y == min(3, len(self.classes) - 1))[0])
+            pixels = self.X[indice] / self.valor_maximo
+            return {"tipo": "imagem", "pixels": np.round(pixels, 2).tolist()}
+
+        # Nuvem de pontos nas duas componentes principais, com amostra estratificada.
+        padronizado = (self.X - self.X.mean(axis=0)) / np.where(self.X.std(axis=0) == 0, 1, self.X.std(axis=0))
+        _, _, componentes = np.linalg.svd(padronizado, full_matrices=False)
+        plano = padronizado @ componentes[:2].T if padronizado.shape[1] > 1 else np.c_[padronizado, np.zeros(len(padronizado))]
+        rng = np.random.default_rng(0)
+        por_classe = max(8, 90 // len(self.classes))
+        escolhidos = np.concatenate([
+            rng.permutation(np.flatnonzero(self.y == c))[:por_classe] for c in range(len(self.classes))
+        ])
+        pontos = plano[escolhidos]
+        minimo, maximo = pontos.min(axis=0), pontos.max(axis=0)
+        normalizado = (pontos - minimo) / np.where(maximo - minimo == 0, 1, maximo - minimo)
+        return {
+            "tipo": "pontos",
+            "pontos": [[round(float(a), 3), round(float(b), 3), int(self.y[i])] for (a, b), i in zip(normalizado, escolhidos)],
         }
 
 
@@ -94,11 +127,14 @@ def _digitos() -> Base:
 
 _EMBUTIDAS = {base.chave: base for base in (_iris(), _cancer_de_mama(), _digitos())}
 _ENVIADAS: dict = {}
+_TRAVA = threading.Lock()  # o servidor de desenvolvimento atende em várias threads
 LIMITE_ENVIADAS = 20
 
 
 def listar() -> list:
-    return [b.resumo() for b in list(_EMBUTIDAS.values()) + list(_ENVIADAS.values())]
+    with _TRAVA:
+        enviadas = list(_ENVIADAS.values())
+    return [b.resumo() for b in list(_EMBUTIDAS.values()) + enviadas]
 
 
 def obter(chave: str) -> Base:
@@ -109,6 +145,19 @@ def obter(chave: str) -> Base:
 
 
 def particionar(base: Base, proporcao_teste: float, semente: int) -> Particao:
+    n_classes = len(base.classes)
+    n_teste = math.ceil(proporcao_teste * len(base.y))
+    n_treino = len(base.y) - n_teste
+    # A divisão estratificada precisa de ao menos uma amostra de cada classe em cada lado.
+    if n_teste < n_classes or n_treino < n_classes:
+        lado = "teste" if n_teste < n_classes else "treino"
+        raise ErroDeDados(
+            f"Com {len(base.y)} amostras e {n_classes} classes, separar {round(proporcao_teste * 100)}% "
+            f"deixa o {lado} sem lugar para todas as classes. "
+            + ("Aumente a proporção de teste." if lado == "teste" else "Diminua a proporção de teste."),
+            campo="teste",
+        )
+
     X_treino, X_teste, y_treino, y_teste = train_test_split(
         base.X, base.y, test_size=proporcao_teste, random_state=semente, stratify=base.y
     )
@@ -133,11 +182,23 @@ def particionar(base: Base, proporcao_teste: float, semente: int) -> Particao:
 
 # ---------------------------------------------------------------- CSV enviado
 
-def _detectar_dialeto(amostra: str):
-    try:
-        return csv.Sniffer().sniff(amostra, delimiters=",;\t")
-    except csv.Error:
-        return csv.excel
+SEPARADORES = (";", "\t", ",")
+
+
+def _detectar_separador(linhas: list) -> str:
+    """Escolhe o separador que divide as primeiras linhas no mesmo número de colunas.
+
+    O csv.Sniffer erra com ";" e vírgula decimal (1,5;2,3;a); contar colunas não erra.
+    """
+    amostra = [linha for linha in linhas[:30] if linha.strip()]
+    melhor, melhor_colunas = ",", 1
+    for separador in SEPARADORES:
+        contagens = {len(next(csv.reader([linha], delimiter=separador))) for linha in amostra}
+        if len(contagens) == 1:
+            colunas = contagens.pop()
+            if colunas > melhor_colunas:
+                melhor, melhor_colunas = separador, colunas
+    return melhor
 
 
 def _numero(texto: str) -> float:
@@ -146,27 +207,38 @@ def _numero(texto: str) -> float:
 
 def _eh_numero(texto: str) -> bool:
     try:
-        _numero(texto)
-        return True
+        return math.isfinite(_numero(texto))
     except ValueError:
         return False
 
 
+def _decodificar(conteudo: bytes) -> str:
+    if b"\x00" in conteudo[:4096]:
+        raise ErroDeDados("O arquivo não é texto. Exporte a planilha como CSV antes de enviar.")
+    for codificacao in ("utf-8-sig", "cp1252"):
+        try:
+            return conteudo.decode(codificacao)
+        except UnicodeDecodeError:
+            continue
+    raise ErroDeDados("Não consegui ler o arquivo como texto. Salve o CSV em UTF-8.")
+
+
 def carregar_csv(conteudo: bytes, nome_arquivo: str) -> Base:
     """Lê um CSV em que a última coluna é a classe e as demais são numéricas."""
-    try:
-        texto = conteudo.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        try:
-            texto = conteudo.decode("latin-1")
-        except UnicodeDecodeError as erro:
-            raise ErroDeDados("Não consegui ler o arquivo como texto. Salve o CSV em UTF-8.") from erro
+    texto = _decodificar(conteudo)
+    linhas_texto = texto.splitlines()
+    separador = _detectar_separador(linhas_texto)
 
-    linhas = [linha for linha in csv.reader(io.StringIO(texto), _detectar_dialeto(texto[:4096])) if any(c.strip() for c in linha)]
+    # Número da linha no arquivo original, contando as vazias, para a mensagem bater com o editor.
+    linhas = [
+        (numero, registro)
+        for numero, registro in enumerate(csv.reader(linhas_texto, delimiter=separador), start=1)
+        if any(c.strip() for c in registro)
+    ]
     if len(linhas) < 2:
         raise ErroDeDados("O CSV está vazio ou tem uma linha só.")
 
-    primeira = linhas[0]
+    primeira = linhas[0][1]
     tem_cabecalho = not all(_eh_numero(c) for c in primeira[:-1])
     cabecalho = [c.strip() for c in primeira] if tem_cabecalho else None
     registros = linhas[1:] if tem_cabecalho else linhas
@@ -176,7 +248,7 @@ def carregar_csv(conteudo: bytes, nome_arquivo: str) -> Base:
         raise ErroDeDados("O CSV precisa de pelo menos duas colunas: atributos e, na última, a classe.")
 
     valores, rotulos = [], []
-    for numero_linha, registro in enumerate(registros, start=2 if tem_cabecalho else 1):
+    for numero_linha, registro in registros:
         if len(registro) != n_colunas:
             raise ErroDeDados(
                 f"A linha {numero_linha} tem {len(registro)} colunas, mas o arquivo começa com {n_colunas}."
@@ -186,12 +258,15 @@ def carregar_csv(conteudo: bytes, nome_arquivo: str) -> Base:
             if not celula.strip():
                 raise ErroDeDados(f"Valor vazio na linha {numero_linha}, coluna {coluna}.")
             try:
-                linha_numerica.append(_numero(celula))
+                valor = _numero(celula)
             except ValueError:
                 raise ErroDeDados(
                     f"“{celula.strip()}” na linha {numero_linha}, coluna {coluna}, não é número. "
                     "Só a última coluna (a classe) pode ter texto."
                 ) from None
+            if not math.isfinite(valor):
+                raise ErroDeDados(f"Valor infinito ou NaN na linha {numero_linha}, coluna {coluna}.")
+            linha_numerica.append(valor)
         classe = registro[-1].strip()
         if not classe:
             raise ErroDeDados(f"A classe está vazia na linha {numero_linha}.")
@@ -199,8 +274,6 @@ def carregar_csv(conteudo: bytes, nome_arquivo: str) -> Base:
         rotulos.append(classe)
 
     X = np.array(valores, dtype=float)
-    if not np.all(np.isfinite(X)):
-        raise ErroDeDados("O CSV tem valores infinitos ou NaN.")
 
     nomes_classes = sorted(set(rotulos), key=_chave_de_ordenacao)
     if len(nomes_classes) < 2:
@@ -216,13 +289,11 @@ def carregar_csv(conteudo: bytes, nome_arquivo: str) -> Base:
     atributos = cabecalho[:-1] if cabecalho else [f"x{i}" for i in range(1, n_colunas)]
     atributos = [a or f"x{i}" for i, a in enumerate(atributos, start=1)]
 
-    if len(_ENVIADAS) >= LIMITE_ENVIADAS:
-        _ENVIADAS.pop(next(iter(_ENVIADAS)))
-
+    nome = Path(nome_arquivo or "base.csv").name[:80]
     chave = f"csv-{uuid.uuid4().hex[:8]}"
     base = Base(
         chave=chave,
-        nome=nome_arquivo,
+        nome=nome,
         X=X,
         y=y,
         classes=nomes_classes,
@@ -230,9 +301,11 @@ def carregar_csv(conteudo: bytes, nome_arquivo: str) -> Base:
         tipo="tabular",
         origem="csv",
     )
-    _ENVIADAS[chave] = base
+    with _TRAVA:
+        if len(_ENVIADAS) >= LIMITE_ENVIADAS:
+            _ENVIADAS.pop(next(iter(_ENVIADAS)))
+        _ENVIADAS[chave] = base
     return base
-
 
 def _chave_de_ordenacao(rotulo: str):
     # Classes numéricas em ordem numérica (2 antes de 10); texto em ordem alfabética.
