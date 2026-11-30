@@ -5,7 +5,9 @@
  * dentro de título) e uma pequena sobra no pouso das letras (gesto raro, uma vez).
  */
 
-.com-abertura {
+/* No html também: com overflow-x: clip lá, o overflow do body sozinho não some com a barra. */
+.com-abertura,
+:root:has(> .com-abertura) {
   overflow: hidden;
 }
 
@@ -151,6 +153,8 @@
 .abertura__dica {
   font-size: var(--texto-13);
   color: var(--tinta); /* sobre a foto, --tinta-2 ficava em ~4,2:1 */
+  /* Halo da cor do véu: o fim da linha passa sobre os traços pretos da escala. */
+  text-shadow: 0 0 4px oklch(0.84 0.02 245), 0 0 10px oklch(0.84 0.02 245);
 }
 
 /* Estado inicial só quando o script vai animar: sem JS, tudo aparece pronto. */

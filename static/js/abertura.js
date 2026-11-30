@@ -181,6 +181,8 @@ export function iniciarAbertura({ aoEntrar }) {
       { opacity: 1, transform: "translateY(0)" },
     ], { duration: 520, easing: "cubic-bezier(0.16, 1, 0.3, 1)", fill: "both" }));
     apresentando = false;
+    // As animações seguram o estado final; a classe não pode sobrar para uma reabertura sem movimento.
+    abertura.classList.remove("abertura--animando");
     focarEntrar();
     medir();
   }
