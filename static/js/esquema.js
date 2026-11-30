@@ -1,3 +1,4 @@
+import { maiorModulo } from "./formato.js";
 // Esquema da rede: colunas de neurônios ligados por arestas.
 // Antes do treino mostra a arquitetura; depois, cada aresta ganha a cor do sinal do
 // peso e espessura proporcional ao módulo. Neurônios que têm pesos podem ser escolhidos.
@@ -35,6 +36,7 @@ export function criarEsquema(alvo, desenho, { aoEscolher, foco, pulsar = false }
   let arestas = [];
   let circulos = [];
   let pulso = null;
+  let pilhaEscolhivel = null;
 
   function desenhar() {
     largura = alvo.clientWidth;
@@ -75,6 +77,7 @@ export function criarEsquema(alvo, desenho, { aoEscolher, foco, pulsar = false }
     const gNos = no("g", { class: "esquema__nos" }, svg);
     arestas = [];
     circulos = [];
+    pilhaEscolhivel = null;
     const etapas = colunasDesenho.slice(1).map(() => []);
     const nosPorColuna = colunasDesenho.map(() => []);
 
@@ -169,7 +172,25 @@ export function criarEsquema(alvo, desenho, { aoEscolher, foco, pulsar = false }
       no("line", { y1: cy - lado / 2 + i * celula, y2: cy - lado / 2 + i * celula, x1: cx - lado / 2, x2: cx + lado / 2, class: "esquema__grade-filtro" }, g);
     }
     const rotulo = no("text", { x: cx, y: altura - 8, class: "esquema__rotulo", "text-anchor": "middle" }, svg);
-    rotulo.textContent = `${filtros} filtros ${kernel}×${kernel}`;
+    rotulo.textContent = `${filtros} ${filtros === 1 ? "filtro" : "filtros"} ${kernel}×${kernel}`;
+
+    // A pilha representa a camada convolucional inteira: escolhê-la leva ao filtro 1
+    // (ou mantém o filtro em foco), e ela acende quando o foco é um filtro.
+    if (aoEscolher) {
+      g.setAttribute("tabindex", "0");
+      g.setAttribute("role", "button");
+      g.setAttribute("aria-label", "Inspecionar os filtros da convolução");
+      g.classList.add("esquema__pilha--escolhivel");
+      const escolher = () => aoEscolher({ camada: 0, neuronio: focoAtual?.camada === 0 ? focoAtual.neuronio : 0 });
+      g.addEventListener("click", escolher);
+      g.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          escolher();
+        }
+      });
+      pilhaEscolhivel = g;
+    }
 
     // Entrada → pilha e pilha → saída: feixes discretos, não pesos individuais.
     for (const o of posicoes[0]) {
@@ -195,7 +216,7 @@ export function criarEsquema(alvo, desenho, { aoEscolher, foco, pulsar = false }
       arestas.forEach(({ linha }) => linha.removeAttribute("style"));
       return;
     }
-    const maximos = pesos.map((W) => Math.max(...W.flat().map(Math.abs), 1e-12));
+    const maximos = pesos.map((W) => maiorModulo(W));
     for (const { linha, camada, de, para } of arestas) {
       const W = pesos[camada];
       if (!W) continue;
@@ -209,6 +230,11 @@ export function criarEsquema(alvo, desenho, { aoEscolher, foco, pulsar = false }
   }
 
   function marcarFoco() {
+    if (pilhaEscolhivel) {
+      const ativo = focoAtual?.camada === 0;
+      pilhaEscolhivel.classList.toggle("esquema__pilha--foco", ativo);
+      pilhaEscolhivel.setAttribute("aria-pressed", String(ativo));
+    }
     for (const c of circulos) {
       const ativo = focoAtual && c.camada === focoAtual.camada && c.neuronio === focoAtual.neuronio;
       c.g.classList.toggle("esquema__no--foco", Boolean(ativo));
@@ -268,15 +294,24 @@ function criarPulso(svg, etapas, nosPorColuna) {
   const acesas = new Set();
   let visivel = true;
 
+  // Tira a classe de todos, força um único recálculo e devolve: reinicia a animação
+  // sem o navegador refazer o layout uma vez por neurônio.
   const acender = (coluna) => {
-    for (const g of nosPorColuna[coluna] ?? []) {
-      g.classList.remove("esquema__no--aceso");
-      void g.getBoundingClientRect(); // reinicia a animação de acender
-      g.classList.add("esquema__no--aceso");
-    }
+    const nos = nosPorColuna[coluna] ?? [];
+    nos.forEach((g) => g.classList.remove("esquema__no--aceso"));
+    void svg.getBoundingClientRect();
+    nos.forEach((g) => g.classList.add("esquema__no--aceso"));
   };
 
   function quadroDe(agora) {
+    // Com a abertura cobrindo a tela, ninguém vê a prévia: espera em vez de animar.
+    if (document.body.classList.contains("com-abertura")) {
+      quadro = null;
+      setTimeout(() => {
+        if (!quadro && visivel) quadro = requestAnimationFrame(quadroDe);
+      }, 400);
+      return;
+    }
     inicio ??= agora;
     const t = (agora - inicio) % periodo;
     const ciclo = Math.floor((agora - inicio) / periodo);

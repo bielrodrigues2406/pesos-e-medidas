@@ -4,18 +4,27 @@
 import { compacto, porcentagem } from "./formato.js";
 import { marcas } from "./graficos.js";
 
-const NS = "http://www.w3.org/2000/svg";
 const MARGEM = 9; // metade do polegar invisível do range: mantém agulha e marcas alinhadas
 
 export function criarRegua(alvo, curvas, { aoMudar }) {
   const total = curvas.perda_treino.length - 1;
+  // Primeira época em que a acurácia de teste chegou ao máximo.
+  const melhor = curvas.acuracia_teste.indexOf(Math.max(...curvas.acuracia_teste));
 
   alvo.innerHTML = `
     <div class="regua" role="group" aria-label="Régua de épocas">
-      <button type="button" class="regua__tocar" aria-label="Reproduzir o treino">
-        <svg class="icone icone--tocar" viewBox="0 0 20 20" aria-hidden="true"><path d="M6.5 4.5v11l9-5.5z"/></svg>
-        <svg class="icone icone--pausar" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4.5v11M13 4.5v11"/></svg>
-      </button>
+      <div class="regua__controles">
+        <button type="button" class="regua__passo" data-passo="-1" aria-label="Época anterior">
+          <svg class="icone" viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 5 7.5 10l5 5"/></svg>
+        </button>
+        <button type="button" class="regua__tocar" aria-label="Reproduzir o treino">
+          <svg class="icone icone--tocar" viewBox="0 0 20 20" aria-hidden="true"><path d="M6.5 4.5v11l9-5.5z"/></svg>
+          <svg class="icone icone--pausar" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4.5v11M13 4.5v11"/></svg>
+        </button>
+        <button type="button" class="regua__passo" data-passo="1" aria-label="Próxima época">
+          <svg class="icone" viewBox="0 0 20 20" aria-hidden="true"><path d="m7.5 5 5 5-5 5"/></svg>
+        </button>
+      </div>
       <div class="regua__leitura" aria-hidden="true">
         <span class="regua__epoca">Época <strong></strong><span class="regua__total"> de ${total}</span></span>
         <span class="regua__medidas"></span>
@@ -74,6 +83,15 @@ export function criarRegua(alvo, curvas, { aoMudar }) {
       svg += `<text class="regua__numero" x="${x(e).toFixed(1)}" y="${altura - 1}" text-anchor="middle">${e}</text>`;
     }
     svg += `<line class="regua__base" x1="${MARGEM}" x2="${largura - MARGEM}" y1="${base}" y2="${base}"/>`;
+
+    // Marco da melhor acurácia de teste: losango sobre a linha de base e rótulo curto.
+    const xm = x(melhor).toFixed(1);
+    const perto = x(total) - x(melhor) < 70;
+    svg += `<g class="regua__marco">
+      <line x1="${xm}" x2="${xm}" y1="${topo}" y2="${base}"/>
+      <path d="M${xm},${base - 4}l4,4l-4,4l-4,-4z"/>
+      <text x="${perto ? Number(xm) - 6 : Number(xm) + 6}" y="${topo + 6}" text-anchor="${perto ? "end" : "start"}">melhor teste</text>
+    </g>`;
     escala.innerHTML = svg;
   }
 
@@ -83,7 +101,7 @@ export function criarRegua(alvo, curvas, { aoMudar }) {
     numero.textContent = epoca;
     const perda = compacto(curvas.perda_treino[epoca]);
     const acerto = porcentagem(curvas.acuracia_teste[epoca]);
-    medidas.textContent = `perda ${perda}, acerto no teste ${acerto}`;
+    medidas.textContent = `perda ${perda}, acerto no teste ${acerto}${epoca === melhor ? ", o melhor" : ""}`;
     faixa.setAttribute("aria-valuetext", `Época ${epoca} de ${total}: perda ${perda}, acerto no teste ${acerto}`);
   }
 
@@ -122,6 +140,7 @@ export function criarRegua(alvo, curvas, { aoMudar }) {
     parar();
     const inicio = performance.now();
     regua.classList.add("regua--tocando");
+    tocar.setAttribute("aria-label", "Pausar a reprodução");
     const passo = (agora) => {
       const t = Math.min(1, (agora - inicio) / duracao);
       const suave = 1 - (1 - t) ** 3;
@@ -134,6 +153,11 @@ export function criarRegua(alvo, curvas, { aoMudar }) {
   }
 
   tocar.addEventListener("click", () => (quadro ? parar() : reproduzir()));
+  // Avançar de uma em uma época, para explicar a fronteira girando durante a apresentação.
+  alvo.querySelectorAll(".regua__passo").forEach((botao) => botao.addEventListener("click", () => {
+    parar();
+    definir(Math.max(0, Math.min(total, Number(faixa.value) + Number(botao.dataset.passo))));
+  }));
   faixa.addEventListener("input", () => {
     parar();
     definir(Number(faixa.value), false);

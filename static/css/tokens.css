@@ -41,6 +41,7 @@
   /* Agulha: a época sob a régua e o foco do teclado */
   --agulha: oklch(0.585 0.195 33);
   --agulha-suave: oklch(0.585 0.195 33 / 0.12);
+  --agulha-texto: oklch(0.52 0.19 33); /* texto pequeno em vermelho: 5,6:1 sobre a folha */
 
   /* Sinal dos pesos */
   --negativo: oklch(0.5 0.145 255);

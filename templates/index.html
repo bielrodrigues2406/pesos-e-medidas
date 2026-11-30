@@ -19,34 +19,56 @@
   <section class="abertura" id="abertura" aria-labelledby="abertura-titulo">
     <svg class="abertura__cena" viewBox="0 0 1280 720" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
       <defs>
-        <linearGradient id="agulha-brilho" x1="0" y1="-1" x2="0" y2="1">
-          <stop offset="0" stop-color="#f0694a"/>
-          <stop offset="0.45" stop-color="#d93f1c"/>
-          <stop offset="1" stop-color="#9e2a10"/>
+        <!-- Brilho no sentido da largura da agulha, em coordenadas da própria agulha. -->
+        <linearGradient id="agulha-brilho" gradientUnits="userSpaceOnUse" x1="0" y1="-5.6" x2="0" y2="5.6">
+          <stop offset="0" stop-color="#ee6a4b"/>
+          <stop offset="0.42" stop-color="#d4421f"/>
+          <stop offset="1" stop-color="#93301a"/>
         </linearGradient>
-        <filter id="agulha-sombra" x="-10%" y="-200%" width="130%" height="500%">
-          <feGaussianBlur stdDeviation="3.5"/>
+        <!-- Sombra de contato: forte junto ao pino, some antes do meio da agulha. -->
+        <linearGradient id="sombra-contato" gradientUnits="userSpaceOnUse" x1="40" y1="0" x2="300" y2="0">
+          <stop offset="0" stop-color="#1c2533" stop-opacity="0.42"/>
+          <stop offset="1" stop-color="#1c2533" stop-opacity="0"/>
+        </linearGradient>
+        <linearGradient id="vidro" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0.35" stop-color="#fff" stop-opacity="0"/>
+          <stop offset="0.55" stop-color="#fff" stop-opacity="0.07"/>
+          <stop offset="0.75" stop-color="#fff" stop-opacity="0"/>
+        </linearGradient>
+        <filter id="sombra-longe" x="-10%" y="-300%" width="130%" height="700%">
+          <feGaussianBlur stdDeviation="4.5"/>
+        </filter>
+        <filter id="sombra-perto" x="-10%" y="-300%" width="130%" height="700%">
+          <feGaussianBlur stdDeviation="1.4"/>
+        </filter>
+        <!-- A foto é macro, de foco raso: a agulha não pode ser mais nítida que a escala. -->
+        <filter id="agulha-otica" x="-5%" y="-200%" width="110%" height="500%">
+          <feGaussianBlur stdDeviation="0.38"/>
         </filter>
       </defs>
       <image href="{{ url_for('static', filename='img/mostrador.webp') }}" width="1280" height="720"/>
       <g class="abertura__eixo" transform="translate(1270 125)">
-        <g id="agulha-sombra-grupo" transform="translate(7 10)">
-          <polygon class="abertura__sombra" points="96,-5.6 524,-1.1 532,0 524,1.1 96,5.6" filter="url(#agulha-sombra)"/>
+        <g transform="translate(10 14)">
+          <g data-gira>
+            <polygon class="abertura__sombra" points="40,-6 524,-1.1 532,0 524,1.1 40,6" filter="url(#sombra-longe)"/>
+          </g>
         </g>
-        <g id="agulha">
-          <polygon points="96,-5.6 524,-1.1 532,0 524,1.1 96,5.6" fill="url(#agulha-brilho)"/>
-          <line x1="98" y1="-2.2" x2="521" y2="-0.45" class="abertura__reflexo"/>
+        <g transform="translate(2.5 3.5)">
+          <g data-gira>
+            <polygon points="40,-6 524,-1.1 532,0 524,1.1 40,6" fill="url(#sombra-contato)" filter="url(#sombra-perto)"/>
+          </g>
+        </g>
+        <g id="agulha" data-gira filter="url(#agulha-otica)">
+          <polygon points="40,-5.6 524,-1.1 532,0 524,1.1 40,5.6" fill="url(#agulha-brilho)"/>
+          <polygon class="abertura__chanfro" points="40,-5.6 524,-1.1 528,-0.4 40,-2.6"/>
         </g>
       </g>
-    </svg>
+      <!-- O pino de aço recortado da própria foto fica por cima: a agulha nasce embaixo dele. -->
+      <image href="{{ url_for('static', filename='img/mostrador-pino.webp') }}" x="1150" y="0" width="130" height="270"/>
+      <rect class="abertura__vidro" width="1280" height="720" fill="url(#vidro)"/>    </svg>
     <div class="abertura__veu" aria-hidden="true"></div>
 
     <div class="abertura__conteudo">
-      <p class="abertura__marca">
-        <svg class="marca__simbolo" viewBox="0 0 32 32" aria-hidden="true"><use href="{{ url_for('static', filename='marca.svg') }}#simbolo"/></svg>
-        Aprendizado de Máquina, trabalho integrador
-      </p>
-
       <div class="abertura__texto">
         <h1 class="abertura__titulo" id="abertura-titulo">Pesos e medidas</h1>
         <ol class="abertura__historia">
@@ -81,24 +103,24 @@
 
         <fieldset class="grupo">
           <legend class="grupo__titulo">Modelo</legend>
-          <div class="segmentado" id="modelos" role="radiogroup" aria-label="Modelo"></div>
+          <div class="modelos" id="modelos" role="radiogroup" aria-label="Modelo"></div>
         </fieldset>
 
         <fieldset class="grupo" id="grupo-base">
           <legend class="grupo__titulo">Base de dados</legend>
-          <ul class="bases" id="bases" role="radiogroup" aria-label="Base de dados"></ul>
+          <div class="bases" id="bases" role="radiogroup" aria-label="Base de dados"></div>
           <label class="envio" id="envio">
             <input type="file" name="arquivo" accept=".csv,.txt,text/csv" class="envio__arquivo">
             <svg class="icone" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 13V3m0 0L6 7m4-4 4 4M4 13v2.5A1.5 1.5 0 0 0 5.5 17h9a1.5 1.5 0 0 0 1.5-1.5V13"/></svg>
             <span class="envio__texto"><strong>Enviar sua base CSV</strong><span>Atributos numéricos, classe na última coluna</span></span>
           </label>
-          <p class="campo__aviso" id="aviso-base" hidden></p>
+          <div class="campo__aviso" id="aviso-base" hidden></div>
         </fieldset>
 
         <fieldset class="grupo">
           <legend class="grupo__titulo">Função de ativação</legend>
-          <div class="fichas" id="ativacoes" role="radiogroup"></div>
-          <p class="campo__aviso" id="aviso-ativacao" hidden></p>
+          <div class="fichas" id="ativacoes" role="radiogroup" aria-label="Função de ativação"></div>
+          <div class="campo__aviso" id="aviso-ativacao" hidden></div>
         </fieldset>
 
         <fieldset class="grupo" id="grupo-arquitetura" hidden>
@@ -133,10 +155,18 @@
         <fieldset class="grupo">
           <legend class="grupo__titulo">Treino</legend>
           <div class="campos">
-            <label class="campo">
-              <span class="campo__rotulo">Taxa de aprendizado <i class="mat">η</i></span>
-              <input class="entrada" type="text" name="taxa" value="0,1" inputmode="decimal" autocomplete="off" spellcheck="false">
-            </label>
+            <div class="campo campo--largo">
+              <label class="campo__rotulo" for="campo-taxa">Taxa de aprendizado <i class="mat">η</i></label>
+              <div class="taxa">
+                <input class="entrada" id="campo-taxa" type="text" name="taxa" value="0,1" inputmode="decimal" autocomplete="off" spellcheck="false">
+                <div class="atalhos" role="group" aria-label="Valores comuns de taxa">
+                  <button type="button" data-taxa="0,001">0,001</button>
+                  <button type="button" data-taxa="0,01">0,01</button>
+                  <button type="button" data-taxa="0,1">0,1</button>
+                  <button type="button" data-taxa="1">1</button>
+                </div>
+              </div>
+            </div>
             <label class="campo">
               <span class="campo__rotulo">Épocas <span class="campo__limite" id="limite-epocas">até 200</span></span>
               <input class="entrada" type="number" name="epocas" value="50" min="1" max="200" step="1" inputmode="numeric">
@@ -149,15 +179,17 @@
               <span class="campo__rotulo">Semente</span>
               <input class="entrada" type="number" name="semente" value="42" min="0" step="1" inputmode="numeric">
             </label>
-          </div>
-          <label class="campo campo--faixa">
-            <span class="campo__rotulo">Separado para teste <output id="saida-teste" class="campo__valor">25%</output></span>
+            <label class="campo campo--faixa">
+            <span class="campo__rotulo">Para teste <output id="saida-teste" class="campo__valor">25%</output></span>
             <input class="faixa" type="range" name="teste" min="10" max="50" step="5" value="25">
           </label>
+          </div>
+
         </fieldset>
       </div>
 
       <div class="bancada__acao">
+        <p class="bancada__resumo" id="resumo"></p>
         <button type="submit" class="botao-primario" id="treinar">
           <span class="botao-primario__rotulo">Treinar rede</span>
           <kbd class="botao-primario__atalho" aria-hidden="true">Ctrl ↵</kbd>
@@ -165,7 +197,8 @@
       </div>
     </form>
 
-    <main class="painel" id="resultados" tabindex="-1" aria-live="polite">
+    <main class="painel" id="resultados" tabindex="-1">
+      <p class="sr-only" id="anuncio" aria-live="polite"></p>
       <div class="alerta" id="alerta" role="alert" hidden></div>
 
       <section class="vazio vazio--trocando" id="vazio" aria-labelledby="vazio-titulo">

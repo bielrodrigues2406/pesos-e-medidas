@@ -31,7 +31,7 @@
   z-index: 25;
   height: 2px;
   background: linear-gradient(90deg, transparent, var(--agulha) 40%, var(--agulha) 60%, transparent) 0 0 / 40% 100% no-repeat;
-  animation: varrer 1.1s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  animation: varrer 1.1s cubic-bezier(0.45, 0, 0.55, 1) infinite; /* norte: waive NS-93 — indica treino em andamento no servidor */
 }
 
 @keyframes varrer {
@@ -41,13 +41,15 @@
 
 .painel[aria-busy="true"] .relatorio,
 .painel[aria-busy="true"] .vazio {
-  opacity: 0.4;
-  transition: opacity var(--medio) ease-out;
+  opacity: 0.18;
+  filter: blur(1.5px);
+  transition: opacity var(--medio) ease-out, filter var(--medio) ease-out;
   pointer-events: none;
 }
 
 .relatorio {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--e-12);
   max-width: 82rem;
 }
@@ -55,27 +57,110 @@
 /* ------------------------------------------------------------------ alerta */
 
 .alerta {
-  display: flex;
-  align-items: flex-start;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
   gap: var(--e-3);
   max-width: 82rem;
   margin-bottom: var(--e-6);
-  padding: var(--e-3) var(--e-4);
-  border: 1px solid oklch(from var(--erro) l c h / 0.35);
+  padding: var(--e-4) var(--e-3) var(--e-4) var(--e-4);
+  border: 1px solid oklch(from var(--erro) l c h / 0.3);
   border-radius: var(--raio-painel);
   background: var(--erro-fundo);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .alerta:not([hidden]) {
+    animation: alerta-entra 320ms var(--curva-saida) both;
+  }
+}
+
+@keyframes alerta-entra {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+.alerta__icone {
+  margin-top: 1px;
   color: var(--erro);
-  font-weight: 500;
 }
 
-.alerta .icone {
-  margin-top: 2px;
+.alerta__corpo {
+  display: grid;
+  gap: var(--e-1);
+  min-width: 0;
 }
 
+.alerta__titulo {
+  font-weight: 620;
+  color: var(--tinta);
+}
+
+.alerta__texto {
+  color: var(--erro);
+  max-width: 70ch;
+}
+
+.alerta__acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-2);
+  margin-top: var(--e-2);
+}
+
+.alerta__corrigir,
+.alerta__ir {
+  min-height: 2.25rem;
+  padding: 0 var(--e-4);
+  border-radius: var(--raio-controle);
+  font-size: var(--texto-14);
+  font-weight: 560;
+  transition: background-color var(--rapido) ease-out, border-color var(--rapido) ease-out;
+}
+
+.alerta__corrigir {
+  border: 0;
+  background: var(--tinta);
+  color: var(--tinta-inversa);
+}
+
+.alerta__corrigir:hover {
+  background: oklch(from var(--tinta) calc(l + 0.06) c h);
+}
+
+.alerta__ir {
+  border: 1px solid oklch(from var(--erro) l c h / 0.35);
+  background: transparent;
+  color: var(--tinta);
+}
+
+.alerta__ir:hover {
+  border-color: var(--tinta);
+}
+
+.alerta__fechar {
+  width: 2rem;
+  height: 2rem;
+  display: grid;
+  place-items: center;
+  margin: -4px 0;
+  border: 0;
+  border-radius: var(--raio-controle);
+  background: transparent;
+  color: var(--tinta-2);
+}
+
+.alerta__fechar:hover {
+  background: oklch(from var(--erro) l c h / 0.1);
+  color: var(--tinta);
+}
 /* ------------------------------------------------------------- estado vazio */
 
 .vazio {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--e-8);
   max-width: 82rem;
 }
@@ -129,7 +214,7 @@
 .esquema__aresta {
   stroke: var(--fio-forte);
   stroke-width: 0.8;
-  transition: stroke-width var(--rapido) linear, opacity var(--rapido) linear;
+  transition: stroke-width var(--rapido) linear, opacity var(--rapido) linear; /* norte: waive NS-90 — espessura do traço segue o peso na régua; não é layout */
 }
 
 .esquema__aresta--feixe {
@@ -331,14 +416,13 @@
   z-index: 15;
   margin: calc(-1 * var(--e-6)) calc(-1 * var(--respiro)) 0;
   padding: var(--e-3) var(--respiro);
-  background: oklch(from var(--papel) l c h / 0.94);
-  backdrop-filter: blur(8px); /* norte: waive NS-03 — o conteúdo rola por baixo da régua fixa */
+  background: var(--papel); /* sólido: desfoque de fundo pesa na rolagem em máquinas fracas */
   border-bottom: 1px solid var(--fio);
 }
 
 .regua {
   display: grid;
-  grid-template-columns: auto 13.5rem minmax(0, 1fr);
+  grid-template-columns: auto 15rem minmax(0, 1fr);
   align-items: center;
   gap: var(--e-4);
   max-width: 82rem;
@@ -698,7 +782,7 @@
 }
 
 .legenda__amostra--tracejada {
-  background: repeating-linear-gradient(90deg, var(--cor) 0 4px, transparent 4px 7px);
+  background: repeating-linear-gradient(90deg, var(--cor) 0 4px, transparent 4px 7px); /* norte: waive NS-11 — amostra de série tracejada na legenda */
 }
 
 .legenda__ponto {
@@ -1018,7 +1102,7 @@
 }
 
 .mapa-painel__epoca {
-  color: var(--agulha);
+  color: var(--agulha-texto);
   font-weight: 600;
 }
 
@@ -1065,7 +1149,6 @@ button.mapa__linha:hover {
   overflow: hidden;
 }
 
-.mapa[style*="--colunas: 1;"] .mapa__celula,
 .mapa--valores .mapa__celula {
   aspect-ratio: auto;
   min-height: 1.75rem;
@@ -1074,8 +1157,32 @@ button.mapa__linha:hover {
   font-variant-numeric: tabular-nums;
 }
 
-.mapa__celula--escura {
+.mapa__celula--clara {
   color: var(--tinta-inversa);
+}
+
+/* Mapas grandes em canvas: um pixel por peso, ampliado sem suavizar. */
+.mapa--canvas {
+  position: relative;
+}
+
+.mapa__canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 2px;
+  image-rendering: pixelated;
+  cursor: pointer;
+}
+
+.mapa__marca {
+  position: absolute;
+  left: -3px;
+  right: -3px;
+  min-height: 2px;
+  outline: 2px solid var(--agulha);
+  border-radius: 1px;
+  pointer-events: none;
 }
 
 /* Na versão com números, a 1ª coluna é o bias: um fio a separa dos pesos. */
@@ -1302,7 +1409,7 @@ button.mapa__linha:hover {
 }
 
 .confusao__celula--zero {
-  color: var(--fio-forte);
+  color: var(--tinta-3);
   font-weight: 400;
 }
 
@@ -1569,4 +1676,578 @@ button.mapa__linha:hover {
 
 .ladrilho--cinza {
   outline-color: var(--fio-forte);
+}
+
+/* ------------------------------------------------- mostradores do resumo */
+
+.medidor {
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--e-4);
+}
+
+.medidor > :not(.medidor__instrumento) {
+  grid-column: 1;
+}
+
+.medidor__instrumento {
+  grid-column: 2;
+  grid-row: 1 / span 3;
+  align-self: center;
+}
+
+.mostrador {
+  width: 4.25rem;
+  height: auto;
+  overflow: visible;
+}
+
+.mostrador__tiques {
+  stroke: var(--tinta-3);
+  stroke-width: 1;
+  stroke-linecap: round;
+  fill: none;
+}
+
+.mostrador__valor {
+  fill: none;
+  stroke: var(--tinta);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  opacity: 0.35;
+}
+
+.mostrador__agulha {
+  stroke: var(--agulha);
+  stroke-width: 2;
+  stroke-linecap: round;
+  transform-box: view-box;
+  transform-origin: 32px 34px;
+  transform: rotate(var(--giro));
+}
+
+.mostrador__eixo {
+  fill: var(--tinta);
+}
+
+.mostrador__curva {
+  fill: none;
+  stroke: var(--tinta);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.mostrador__fim {
+  fill: var(--agulha);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .relatorio--chegando .mostrador__agulha {
+    animation: ponteiro 1500ms cubic-bezier(0.25, 1.45, 0.45, 1) 250ms both; /* norte: waive NS-92 — agulha de instrumento passa do ponto e assenta, uma vez por treino */
+  }
+
+  .relatorio--chegando .mostrador__curva {
+    stroke-dasharray: 1;
+    animation: tracar 1200ms cubic-bezier(0.65, 0, 0.35, 1) 200ms both;
+  }
+
+  .relatorio--chegando .mostrador__fim {
+    animation: aparecer 300ms ease-out 1300ms both;
+  }
+}
+
+@keyframes ponteiro {
+  from { transform: rotate(0deg); }
+}
+
+/* --------------------------------------------------------------- sumário */
+
+.sumario {
+  display: flex;
+  gap: var(--e-1);
+  max-width: 82rem;
+  margin-top: var(--e-2);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.sumario__item {
+  position: relative;
+  flex: none;
+  padding: var(--e-1) var(--e-3);
+  border-radius: var(--raio-controle);
+  font-size: var(--texto-13);
+  color: var(--tinta-3);
+  text-decoration: none;
+  transition: color var(--rapido) ease-out, background-color var(--rapido) ease-out;
+}
+
+.sumario__item:hover {
+  color: var(--tinta);
+  background: var(--afundado);
+}
+
+.sumario__item--atual {
+  color: var(--tinta);
+  font-weight: 560;
+}
+
+.sumario__item--atual::after {
+  content: "";
+  position: absolute;
+  left: var(--e-3);
+  right: var(--e-3);
+  bottom: 0;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--agulha);
+}
+
+.secao {
+  scroll-margin-top: calc(var(--altura-topo) + var(--altura-regua, 8rem) + 1rem);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+.regua__marco line {
+  stroke: var(--tinta-2);
+  stroke-width: 1;
+  stroke-dasharray: 2 2;
+}
+
+.regua__marco path {
+  fill: var(--tinta);
+  stroke: var(--papel);
+  stroke-width: 1.5;
+}
+
+.regua__marco text {
+  font-size: 10.5px;
+  fill: var(--tinta-2);
+  paint-order: stroke;
+  stroke: var(--papel);
+  stroke-width: 3px;
+}
+
+/* -------------------------------------------- refinamentos dos gráficos */
+
+.grafico__faixa {
+  fill: oklch(from var(--serie-2) l c h / 0.1);
+  pointer-events: none;
+}
+
+/* Ranking de Δ: barras divergentes a partir do centro. */
+.ranking {
+  display: grid;
+  gap: var(--e-3);
+  padding-top: var(--e-4);
+  border-top: 1px solid var(--fio);
+}
+
+.ranking__lista {
+  display: grid;
+  gap: 3px;
+}
+
+.ranking__item {
+  display: grid;
+  grid-template-columns: minmax(0, 11rem) minmax(0, 1fr) 4.5rem;
+  align-items: center;
+  gap: var(--e-3);
+  font-size: var(--texto-12);
+}
+
+.ranking__nome {
+  color: var(--tinta-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ranking__eixo {
+  position: relative;
+  height: 10px;
+  background: linear-gradient(var(--fio-forte), var(--fio-forte)) center / 1px 100% no-repeat;
+}
+
+.ranking__barra {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  width: calc(var(--fracao) * 50%);
+  border-radius: 2px;
+}
+
+.ranking__barra--pos {
+  left: 50%;
+  background: var(--positivo);
+  transform-origin: left;
+}
+
+.ranking__barra--neg {
+  right: 50%;
+  background: var(--negativo);
+  transform-origin: right;
+}
+
+.ranking__valor {
+  text-align: right;
+  font-weight: 560;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ranking__barra {
+    animation: crescer-barra 600ms var(--curva-saida) both;
+    animation-delay: calc(var(--ordem, 0) * 25ms);
+  }
+}
+
+@keyframes crescer-barra {
+  from { transform: scaleX(0); }
+}
+
+/* Erros na fronteira: anel na amostra mal classificada. */
+.dispersao__ponto {
+  transition: r 160ms ease-out, stroke-width 160ms ease-out; /* norte: waive NS-90 — raio do ponto marca erro ao mover a régua */
+}
+
+.dispersao__ponto--erro {
+  stroke: var(--erro);
+  stroke-width: 2.2;
+  r: 5;
+}
+
+.fronteira__erros {
+  display: grid;
+  gap: 2px;
+  padding: var(--e-3) var(--e-4);
+  border-radius: var(--raio-controle);
+  background: var(--afundado);
+  font-size: var(--texto-13);
+  color: var(--tinta-2);
+}
+
+.fronteira__erros strong {
+  font-size: var(--texto-28);
+  font-weight: 600;
+  font-stretch: 85%;
+  line-height: 1;
+  color: var(--tinta);
+}
+
+/* Acerto por classe ao lado da matriz. */
+.confusao__recall-titulo {
+  padding-left: var(--e-5) !important;
+  text-align: left !important;
+}
+
+.confusao__recall {
+  position: relative;
+  min-width: 9rem;
+  padding: 0 var(--e-3) 0 var(--e-5);
+  font-weight: 600;
+  font-size: var(--texto-14);
+  white-space: nowrap;
+}
+
+.confusao__recall-barra {
+  display: block;
+  width: 100%;
+  height: 4px;
+  margin-bottom: 4px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--tinta) calc(var(--fracao) * 100%), var(--fio) 0);
+}
+
+.confusao__recall-nota {
+  margin-left: var(--e-2);
+  font-weight: 400;
+  font-size: var(--texto-12);
+  color: var(--tinta-3);
+}
+
+/* ---------------------------------------------------- painel de treino */
+
+.treinando {
+  position: fixed;
+  top: calc(var(--altura-topo) + 18vh);
+  left: calc(var(--largura-bancada) + (100% - var(--largura-bancada)) / 2);
+  z-index: 40;
+  display: grid;
+  gap: var(--e-4);
+  width: min(28rem, calc(100% - var(--largura-bancada) - 2rem));
+  padding: var(--e-5) var(--e-6) var(--e-5);
+  border: 1px solid var(--fio);
+  border-radius: 14px;
+  background: var(--folha);
+  box-shadow: 0 24px 60px -20px oklch(0.25 0.03 258 / 0.28), 0 2px 6px oklch(0.25 0.03 258 / 0.06);
+  transform: translate(-50%, 0);
+  animation: treinando-entra 360ms var(--curva-saida) both;
+}
+
+@media (max-width: 64rem) {
+  .treinando {
+    left: 50%;
+    width: min(28rem, calc(100% - 2rem));
+  }
+}
+
+@keyframes treinando-entra {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 10px) scale(0.98);
+  }
+}
+
+.treinando__cabeca {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--e-4);
+}
+
+.treinando__titulo {
+  font-weight: 620;
+  font-size: var(--texto-15);
+}
+
+.treinando__tempo {
+  font-size: var(--texto-22);
+  font-weight: 600;
+  font-stretch: 85%;
+  color: var(--agulha);
+}
+
+.treinando__rede {
+  padding: var(--e-2) 0;
+  border-block: 1px solid var(--fio);
+}
+
+.treinando__rede .esquema__nome {
+  display: none;
+}
+
+.treinando__trabalho {
+  font-size: var(--texto-13);
+  color: var(--tinta-2);
+}
+
+.treinando__trabalho strong {
+  color: var(--tinta);
+  font-weight: 620;
+}
+
+.treinando__cancelar {
+  justify-self: start;
+  min-height: 2.25rem;
+  padding: 0 var(--e-4);
+  border: 1px solid var(--fio-forte);
+  border-radius: var(--raio-controle);
+  background: transparent;
+  font-size: var(--texto-14);
+  font-weight: 560;
+}
+
+.treinando__cancelar:hover {
+  border-color: var(--tinta);
+}
+
+.esquema__pilha--escolhivel {
+  cursor: pointer;
+  outline: none;
+}
+
+.esquema__pilha--escolhivel:hover .esquema__mapa {
+  fill: var(--afundado);
+}
+
+.esquema__pilha--escolhivel:focus-visible .esquema__mapa {
+  stroke: var(--agulha);
+}
+
+.esquema__pilha--foco .esquema__mapa {
+  stroke: var(--agulha);
+  stroke-width: 1.8;
+}
+
+.mapa-painel__escala {
+  margin-left: var(--e-1);
+  font-weight: 400;
+  font-size: var(--texto-12);
+  color: var(--tinta-3);
+}
+
+.conta__nota {
+  grid-column: 1 / -1;
+  padding: var(--e-3) var(--e-4);
+  border-radius: var(--raio-controle);
+  background: var(--afundado);
+  color: var(--tinta-2);
+  font-size: var(--texto-14);
+}
+
+.dispersao {
+  position: relative;
+}
+
+.dispersao__fundo {
+  position: absolute;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+.grafico--dispersao {
+  position: relative;
+}
+
+/* ------------------------------------------------ balança do neurônio */
+
+.balanca {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: var(--e-2);
+  padding: var(--e-4) var(--e-5) var(--e-3);
+  border: 1px solid var(--fio);
+  border-radius: var(--raio-painel);
+  background: var(--folha);
+}
+
+.balanca svg {
+  width: 100%;
+  max-width: 40rem;
+  height: auto;
+  justify-self: center;
+  overflow: visible;
+}
+
+.balanca__escala {
+  stroke: var(--tinta-3);
+  stroke-width: 1.2;
+  fill: none;
+}
+
+.balanca__coluna {
+  fill: var(--afundado);
+  stroke: var(--fio-forte);
+  stroke-width: 1;
+}
+
+.balanca__base {
+  fill: var(--tinta-2);
+}
+
+.balanca__braco {
+  stroke: var(--tinta);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.balanca__fiel {
+  stroke: var(--agulha);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+
+.balanca__eixo {
+  fill: var(--tinta);
+}
+
+.balanca__fio {
+  stroke: var(--tinta-3);
+  stroke-width: 1;
+}
+
+.balanca__bandeja {
+  fill: var(--tinta-2);
+}
+
+.balanca__bloco--pos {
+  fill: var(--positivo);
+}
+
+.balanca__bloco--neg {
+  fill: var(--negativo);
+}
+
+.balanca__bloco-rotulo {
+  font-family: var(--fonte-mat);
+  font-style: italic;
+  font-size: 11px;
+  fill: var(--tinta);
+}
+
+.balanca__bloco--neg + .balanca__bloco-rotulo {
+  fill: var(--tinta-inversa);
+}
+
+.balanca__soma {
+  font-size: 12px;
+  fill: var(--tinta-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.balanca__leitura {
+  font-size: 15px;
+  font-weight: 620;
+  fill: var(--tinta);
+  font-variant-numeric: tabular-nums;
+}
+
+.balanca__legenda {
+  max-width: 68ch;
+  justify-self: center;
+  text-align: center;
+  font-size: var(--texto-13);
+  color: var(--tinta-2);
+}
+
+.regua__controles {
+  display: flex;
+  align-items: center;
+  gap: var(--e-1);
+}
+
+.regua__passo {
+  width: 2rem;
+  height: 2.5rem;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--raio-controle);
+  background: transparent;
+  color: var(--tinta-2);
+  transition: background-color var(--rapido) ease-out, color var(--rapido) ease-out;
+}
+
+.regua__passo:hover {
+  background: var(--afundado);
+  color: var(--tinta);
+}
+
+.regua__passo:active {
+  transform: scale(0.94);
+}
+
+/* ------------------------------------------ comparação com o treino anterior */
+
+.medidor__comparacao {
+  font-size: var(--texto-12);
+  font-weight: 600;
+  color: var(--tinta-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.medidor__comparacao span {
+  font-weight: 400;
+  color: var(--tinta-3);
+}
+
+.resumo__comparacao {
+  grid-column: 1 / -1;
+  padding: var(--e-2) var(--e-4);
+  border-left: 2px solid var(--tinta-3); /* norte: waive NS-54 — marca a nota de comparação */
+  font-size: var(--texto-13);
+  color: var(--tinta-2);
 }

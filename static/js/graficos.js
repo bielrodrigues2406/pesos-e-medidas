@@ -1,7 +1,7 @@
 // Gráficos em SVG desenhados à mão: linhas por época, barras, mapa de calor e dispersão.
 // Todos acompanham a época da régua e devolvem uma função para mover o cursor sem redesenhar.
 
-import { compacto, decimal, escapar } from "./formato.js";
+import { compacto, decimal, escapar, maiorModulo } from "./formato.js";
 
 const NS = "http://www.w3.org/2000/svg";
 export const SERIES = Array.from({ length: 10 }, (_, i) => `var(--serie-${i + 1})`);
@@ -130,7 +130,7 @@ function arrastarEpoca(svg, x, total, aoEscolher, guia) {
  * opcoes: { altura, dominioY, formatoY, aoEscolherEpoca, legenda (elemento), formatoLegenda }
  */
 export function linhas(alvo, series, opcoes = {}) {
-  const { altura = 220, dominioY, formatoY, aoEscolherEpoca, legenda, formatoLegenda = compacto, zero = false } = opcoes;
+  const { altura = 220, dominioY, formatoY, aoEscolherEpoca, legenda, formatoLegenda = compacto, zero = false, faixa } = opcoes;
   const total = Math.max(...series.map((s) => s.valores.length)) - 1;
 
   return responsivo(alvo, (largura) => {
@@ -166,6 +166,14 @@ export function linhas(alvo, series, opcoes = {}) {
 
     const guia = no("g", { class: "grafico__guia", style: "opacity:0" }, svg);
     no("line", { y1: m.topo, y2: altura - m.base }, guia);
+
+    // Faixa entre duas séries (treino e teste): mostra a distância entre elas.
+    if (faixa) {
+      const [a, b] = faixa.map((i) => series[i].valores);
+      const ida = a.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
+      const volta = b.map((v, i) => [i, v]).reverse().map(([i, v]) => `L${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
+      no("path", { d: `${ida}${volta}Z`, class: "grafico__faixa" }, svg);
+    }
 
     const caminhos = no("g", { class: "grafico__series" }, svg);
     for (const s of series) {
@@ -267,7 +275,7 @@ export function barras(alvo, valores, opcoes = {}) {
 
     // A época e corresponde à barra e − 1; o eixo vai de 0 a total para alinhar com as linhas.
     const xEpoca = linear([0, total], [m.esquerda, largura - m.direita]);
-    arrastarEpoca(svg, { ...xEpoca, inversa: (p) => xEpoca.inversa(p) + 0.5 }, total, aoEscolherEpoca);
+    arrastarEpoca(svg, { inversa: (p) => xEpoca.inversa(p) + 0.5 }, total, aoEscolherEpoca); // só a inversa é usada
 
     return {
       cursor(epoca) {
@@ -286,22 +294,78 @@ export function corDoPeso(valor, maximo) {
   return `color-mix(in oklab, ${sinal} ${p.toFixed(1)}%, var(--neutro-mapa))`;
 }
 
+// Texto sobre a célula: escuro no âmbar (claro demais para branco) e branco só no azul forte.
+function textoClaroSobre(valor, escala) {
+  return valor < 0 && Math.abs(valor) / escala > 0.78;
+}
+
+// ------------------------------------------------ cores resolvidas para o canvas
+
+function oklchParaRgb(L, C, h) {
+  const a = C * Math.cos((h * Math.PI) / 180);
+  const b = C * Math.sin((h * Math.PI) / 180);
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  const linear = [
+    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+  ];
+  return linear.map((c) => {
+    const v = Math.max(0, Math.min(1, c));
+    return Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055));
+  });
+}
+
+function oklabDoToken(nome) {
+  const texto = getComputedStyle(document.documentElement).getPropertyValue(nome);
+  const [L, C, h] = (texto.match(/[\d.]+/g) ?? ["0.9", "0", "0"]).map(Number);
+  return [L, C * Math.cos((h * Math.PI) / 180), C * Math.sin((h * Math.PI) / 180)];
+}
+
+function rgbDoToken(nome) {
+  const texto = getComputedStyle(document.documentElement).getPropertyValue(nome);
+  const [L, C, h] = (texto.match(/[\d.]+/g) ?? ["0.5", "0", "0"]).map(Number);
+  return oklchParaRgb(L, C, h);
+}
+
+// Mesma mistura em OKLab que o color-mix() dos mapas em HTML, para o canvas.
+function paletaDoCanvas() {
+  const [pos, neg, neutro] = ["--positivo", "--negativo", "--neutro-mapa"].map(oklabDoToken);
+  const mistura = (alvo, p) => {
+    const [L, a, b] = neutro.map((n, i) => n + (alvo[i] - n) * p);
+    return oklchParaRgb(L, Math.hypot(a, b), (Math.atan2(b, a) * 180) / Math.PI);
+  };
+  return (valor, escala) => {
+    if (!Number.isFinite(valor)) return mistura(neutro, 0);
+    const p = Math.min(1, Math.abs(valor) / escala);
+    return mistura(valor >= 0 ? pos : neg, p);
+  };
+}
+
+const LIMITE_CELULAS_HTML = 2048;
+
 /**
  * Mapa linhas × colunas. Cada linha é um neurônio (ou filtro), cada coluna um peso de entrada.
- * opcoes: { maximo, rotulosLinhas, rotulosColunas, selecionada, aoEscolherLinha, valores (mostrar números), titulo }
+ * Até ~2 mil células usa HTML (com números, se couber); acima disso desenha num canvas,
+ * para uma camada 256 × 256 não criar 65 mil elementos na página.
  */
 export function mapaDeCalor(alvo, matriz, opcoes = {}) {
-  const { maximo, rotulosLinhas = [], rotulosColunas, selecionada = null, aoEscolherLinha, mostrarValores = false, rotulo } = opcoes;
   const linhasN = matriz.length;
   const colunasN = matriz[0]?.length ?? 0;
-  const escala = maximo ?? Math.max(...matriz.flat().map(Math.abs), 1e-12);
+  if (linhasN * colunasN > LIMITE_CELULAS_HTML) return mapaEmCanvas(alvo, matriz, opcoes);
+
+  const { maximo, rotulosLinhas = [], rotulosColunas, selecionada = null, aoEscolherLinha, mostrarValores = false, rotulo } = opcoes;
+  const escala = maximo ?? maiorModulo(matriz);
 
   const grade = document.createElement("div");
   grade.className = "mapa";
   grade.style.setProperty("--colunas", colunasN);
   grade.style.setProperty("--linhas", linhasN);
-  if (mostrarValores) grade.classList.add("mapa--valores");
-  grade.setAttribute("role", "img");
+  if (mostrarValores || colunasN === 1) grade.classList.add("mapa--valores");
+  // Com linhas clicáveis é um grupo de botões; "img" esconderia os botões do leitor de tela.
+  grade.setAttribute("role", aoEscolherLinha ? "group" : "img");
   grade.setAttribute("aria-label", rotulo ?? `Mapa de ${linhasN} por ${colunasN} pesos`);
 
   if (rotulosColunas) {
@@ -327,6 +391,15 @@ export function mapaDeCalor(alvo, matriz, opcoes = {}) {
   }
   const inicioLinhas = grade.childElementCount;
 
+  const pintar = (celula, valor) => {
+    celula.style.background = corDoPeso(valor, escala);
+    if (mostrarValores) {
+      celula.textContent = decimal(valor, 2);
+      celula.classList.toggle("mapa__celula--clara", textoClaroSobre(valor, escala));
+    }
+    celula.title = decimal(valor, 4);
+  };
+
   matriz.forEach((linha, i) => {
     const fila = document.createElement(aoEscolherLinha ? "button" : "div");
     fila.className = "mapa__linha";
@@ -339,12 +412,7 @@ export function mapaDeCalor(alvo, matriz, opcoes = {}) {
     for (const valor of linha) {
       const celula = document.createElement("span");
       celula.className = "mapa__celula";
-      celula.style.background = corDoPeso(valor, escala);
-      if (mostrarValores) {
-        celula.textContent = decimal(valor, 2);
-        if (Math.abs(valor) / escala > 0.55) celula.classList.add("mapa__celula--escura");
-      }
-      celula.title = decimal(valor, 4);
+      pintar(celula, valor);
       fila.append(celula);
     }
     grade.append(fila);
@@ -358,19 +426,80 @@ export function mapaDeCalor(alvo, matriz, opcoes = {}) {
     preencher(novaMatriz) {
       novaMatriz.forEach((linha, i) => {
         const celulas = grade.children[inicioLinhas + i].children;
-        linha.forEach((valor, j) => {
-          celulas[j].style.background = corDoPeso(valor, escala);
-          if (mostrarValores) {
-            celulas[j].textContent = decimal(valor, 2);
-            celulas[j].classList.toggle("mapa__celula--escura", Math.abs(valor) / escala > 0.55);
-          }
-          celulas[j].title = decimal(valor, 4);
-        });
+        linha.forEach((valor, j) => pintar(celulas[j], valor));
       });
     },
   };
 }
 
+function mapaEmCanvas(alvo, matriz, opcoes) {
+  const { maximo, rotulosLinhas = [], selecionada = null, aoEscolherLinha, rotulo } = opcoes;
+  const linhasN = matriz.length;
+  const colunasN = matriz[0].length;
+  const escala = maximo ?? maiorModulo(matriz);
+  const cor = paletaDoCanvas();
+
+  const caixa = document.createElement("div");
+  caixa.className = "mapa mapa--canvas";
+  const canvas = document.createElement("canvas");
+  canvas.width = colunasN;
+  canvas.height = linhasN;
+  canvas.className = "mapa__canvas";
+  canvas.style.aspectRatio = `${colunasN} / ${Math.max(linhasN, colunasN / 6)}`;
+  canvas.setAttribute("role", "img");
+  canvas.setAttribute("aria-label", rotulo ?? `Mapa de ${linhasN} por ${colunasN} pesos`);
+  const marca = document.createElement("span");
+  marca.className = "mapa__marca";
+  marca.setAttribute("aria-hidden", "true");
+  caixa.append(canvas, marca);
+
+  const contexto = canvas.getContext("2d");
+  const imagem = contexto.createImageData(colunasN, linhasN);
+  function desenhar(m) {
+    for (let i = 0; i < linhasN; i++) {
+      for (let j = 0; j < colunasN; j++) {
+        const [r, g, b] = cor(m[i][j], escala);
+        const k = 4 * (i * colunasN + j);
+        imagem.data[k] = r;
+        imagem.data[k + 1] = g;
+        imagem.data[k + 2] = b;
+        imagem.data[k + 3] = 255;
+      }
+    }
+    contexto.putImageData(imagem, 0, 0);
+  }
+
+  function selecionar(i) {
+    marca.hidden = i == null || i < 0 || i >= linhasN;
+    if (marca.hidden) return;
+    marca.style.top = `${(i / linhasN) * 100}%`;
+    marca.style.height = `${100 / linhasN}%`;
+  }
+
+  if (aoEscolherLinha) {
+    // Sem um botão por linha, a escolha vem do clique e das setas do teclado.
+    canvas.tabIndex = 0;
+    canvas.setAttribute("aria-label", `${canvas.getAttribute("aria-label")}. Clique numa linha ou use as setas para escolher o neurônio.`);
+    let atual = selecionada ?? 0;
+    canvas.addEventListener("click", (evento) => {
+      const caixaCanvas = canvas.getBoundingClientRect();
+      atual = Math.min(linhasN - 1, Math.floor(((evento.clientY - caixaCanvas.top) / caixaCanvas.height) * linhasN));
+      aoEscolherLinha(atual);
+    });
+    canvas.addEventListener("keydown", (evento) => {
+      if (evento.key !== "ArrowUp" && evento.key !== "ArrowDown") return;
+      evento.preventDefault();
+      atual = Math.max(0, Math.min(linhasN - 1, atual + (evento.key === "ArrowDown" ? 1 : -1)));
+      aoEscolherLinha(atual);
+    });
+    canvas.title = rotulosLinhas.length ? "Clique numa linha para inspecionar o neurônio" : "";
+  }
+
+  desenhar(matriz);
+  selecionar(selecionada);
+  alvo.replaceChildren(caixa);
+  return { selecionar, preencher: desenhar };
+}
 // ---------------------------------------------------------------- ladrilhos
 
 /** Um vetor de pesos redesenhado na forma da imagem de entrada (ou do kernel). */
@@ -414,7 +543,7 @@ export function imagemCinza(valores, [linhasN, colunasN], rotulo) {
  * retas de um neurônio em épocas fixas.
  * desenhar(epoca) é chamado a cada movimento da régua.
  */
-export function dispersao(alvo, { pontos, classes, regioes, retas, rotuloX, rotuloY }) {
+export function dispersao(alvo, { pontos, classes, regioes, retas, rotuloX, rotuloY, escalaDosEixos = "padronizado", errados }) {
   const altura = 360;
   let desenharEpoca = () => {};
 
@@ -423,10 +552,22 @@ export function dispersao(alvo, { pontos, classes, regioes, retas, rotuloX, rotu
     const lado = Math.min(largura, 560);
     const alt = Math.min(altura, lado);
     const m = { topo: 10, direita: 12, base: 34, esquerda: 60 };
+    const caixa = document.createElement("div");
+    caixa.className = "dispersao";
+    alvo.append(caixa);
+    // As regiões vão num canvas atrás do SVG: recolorir milhares de <rect> a cada época pesava.
+    const fundo = document.createElement("canvas");
+    fundo.className = "dispersao__fundo";
+    Object.assign(fundo.style, {
+      left: `${m.esquerda}px`, top: `${m.topo}px`,
+      width: `${largura - m.esquerda - m.direita}px`, height: `${alt - m.topo - m.base}px`,
+    });
+    fundo.setAttribute("aria-hidden", "true");
+    caixa.append(fundo);
     const svg = no("svg", {
       viewBox: `0 0 ${largura} ${alt}`, width: largura, height: alt, class: "grafico grafico--dispersao", role: "img",
       "aria-label": `Pontos de treino por ${rotuloX} e ${rotuloY}, com a fronteira de decisão`,
-    }, alvo);
+    }, caixa);
 
     const xs = pontos.map((p) => p[0]);
     const ys = pontos.map((p) => p[1]);
@@ -446,7 +587,6 @@ export function dispersao(alvo, { pontos, classes, regioes, retas, rotuloX, rotu
     no("rect", { x: m.esquerda, y: m.topo, width: largura - m.esquerda - m.direita, height: alt - m.topo - m.base }, no("clipPath", { id: clip }, defs));
 
     const area = no("g", { "clip-path": `url(#${clip})` }, svg);
-    const camadaRegioes = no("g", { class: "dispersao__regioes", "shape-rendering": "crispEdges" }, area);
 
     const eixos = no("g", { class: "grafico__eixos" }, svg);
     const marcasX = marcas(...dx, 5);
@@ -461,14 +601,13 @@ export function dispersao(alvo, { pontos, classes, regioes, retas, rotuloX, rotu
       no("line", { x1: m.esquerda, x2: largura - m.direita, y1: y(v), y2: y(v), class: v === 0 ? "grafico__zero" : "grafico__grade" }, eixos);
       no("text", { x: m.esquerda - 8, y: y(v), class: "grafico__rotulo", "text-anchor": "end", "dominant-baseline": "middle" }, eixos).textContent = formatoY(v);
     }
-    no("text", { x: largura - m.direita, y: alt - 4, class: "grafico__rotulo grafico__rotulo--eixo", "text-anchor": "end" }, eixos).textContent = `${rotuloX} (padronizado) →`;
+    no("text", { x: largura - m.direita, y: alt - 4, class: "grafico__rotulo grafico__rotulo--eixo", "text-anchor": "end" }, eixos).textContent = `${rotuloX} (${escalaDosEixos}) →`;
     const ry = no("text", { x: 0, y: 0, class: "grafico__rotulo grafico__rotulo--eixo", "text-anchor": "end", transform: `translate(11,${m.topo}) rotate(-90)` }, eixos);
-    ry.textContent = `${rotuloY} (padronizado) →`;
+    ry.textContent = `${rotuloY} (${escalaDosEixos}) →`;
 
     const camadaPontos = no("g", { class: "dispersao__pontos" }, area);
-    pontos.forEach(([px, py, classe]) => {
-      no("circle", { cx: x(px).toFixed(1), cy: y(py).toFixed(1), r: 3.6, class: "dispersao__ponto", style: `fill:${SERIES[classe % 10]}` }, camadaPontos);
-    });
+    const circulos = pontos.map(([px, py, classe]) =>
+      no("circle", { cx: x(px).toFixed(1), cy: y(py).toFixed(1), r: 3.6, class: "dispersao__ponto", style: `fill:${SERIES[classe % 10]}` }, camadaPontos));
 
     const camadaRetas = no("g", { class: "dispersao__retas" }, area);
     const camadaRotulos = no("g", { class: "dispersao__rotulos" }, svg);
@@ -510,33 +649,36 @@ export function dispersao(alvo, { pontos, classes, regioes, retas, rotuloX, rotu
     const retaAtual = no("line", { class: "dispersao__reta dispersao__reta--atual" }, camadaRetas);
 
     // Regiões: grade grossa colorida pela classe prevista na época da régua.
-    const resolucao = Math.max(24, Math.round((largura - m.esquerda - m.direita) / 9));
-    const passoX = (dx[1] - dx[0]) / resolucao;
-    const linhasR = Math.round(resolucao * (alt - m.topo - m.base) / (largura - m.esquerda - m.direita));
+    const colunasR = Math.max(24, Math.round((largura - m.esquerda - m.direita) / 9));
+    const linhasR = Math.max(12, Math.round(colunasR * (alt - m.topo - m.base) / (largura - m.esquerda - m.direita)));
+    fundo.width = colunasR;
+    fundo.height = linhasR;
+    const contexto = fundo.getContext("2d");
+    const imagem = contexto.createImageData(colunasR, linhasR);
+    const cores = SERIES.map((_, i) => rgbDoToken(`--serie-${i + 1}`));
+    const passoX = (dx[1] - dx[0]) / colunasR;
     const passoY = (dy[1] - dy[0]) / linhasR;
-    const celulas = [];
-    for (let i = 0; i < resolucao; i++) {
-      for (let j = 0; j < linhasR; j++) {
-        const cx = dx[0] + (i + 0.5) * passoX;
-        const cy = dy[0] + (j + 0.5) * passoY;
-        const r = no("rect", {
-          x: x(dx[0] + i * passoX).toFixed(1),
-          y: y(dy[0] + (j + 1) * passoY).toFixed(1),
-          width: (x(dx[0] + passoX) - x(dx[0]) + 0.6).toFixed(1),
-          height: (y(dy[0]) - y(dy[0] + passoY) + 0.6).toFixed(1),
-        }, camadaRegioes);
-        celulas.push({ r, cx, cy, classe: -1 });
-      }
-    }
 
-    desenharEpoca = (epoca) => {
-      for (const c of celulas) {
-        const classe = regioes(epoca, c.cx, c.cy);
-        if (classe !== c.classe) {
-          c.classe = classe;
-          c.r.style.fill = `color-mix(in oklab, ${SERIES[classe % 10]} 13%, transparent)`;
+    function pintarRegioes(epoca) {
+      for (let j = 0; j < linhasR; j++) {
+        const cy = dy[1] - (j + 0.5) * passoY; // a linha 0 do canvas é o topo do gráfico
+        for (let i = 0; i < colunasR; i++) {
+          const [r, g, b] = cores[regioes(epoca, dx[0] + (i + 0.5) * passoX, cy) % 10];
+          const k = 4 * (j * colunasR + i);
+          imagem.data[k] = r;
+          imagem.data[k + 1] = g;
+          imagem.data[k + 2] = b;
+          imagem.data[k + 3] = 33; // ≈ 13% de opacidade, o mesmo tom de antes
         }
       }
+      contexto.putImageData(imagem, 0, 0);
+    }
+    desenharEpoca = (epoca) => {
+      if (errados) {
+        const erro = errados(epoca);
+        circulos.forEach((c, i) => c.classList.toggle("dispersao__ponto--erro", erro[i]));
+      }
+      pintarRegioes(epoca);
       const w = retas.naEpoca(epoca);
       const s = w && segmento(...w);
       retaAtual.style.display = s ? "" : "none";
