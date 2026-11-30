@@ -76,12 +76,19 @@ export function responsivo(alvo, desenhar) {
   let largura = 0;
   let api = null;
   let epocaAtual = null;
+  let quadro = null;
+  // Redesenhar dentro do callback muda a altura de quem também é observado e gera
+  // "ResizeObserver loop completed"; no quadro seguinte, a medida já assentou.
   const observador = new ResizeObserver(([entrada]) => {
     const nova = Math.round(entrada.contentRect.width);
     if (nova === largura || nova === 0) return;
     largura = nova;
-    api = desenhar(nova);
-    if (epocaAtual != null) api?.cursor?.(epocaAtual);
+    if (quadro != null) return;
+    quadro = requestAnimationFrame(() => {
+      quadro = null;
+      api = desenhar(largura);
+      if (epocaAtual != null) api?.cursor?.(epocaAtual);
+    });
   });
   observador.observe(alvo);
   return {
@@ -89,7 +96,10 @@ export function responsivo(alvo, desenhar) {
       epocaAtual = epoca;
       api?.cursor?.(epoca);
     },
-    desligar: () => observador.disconnect(),
+    desligar: () => {
+      observador.disconnect();
+      if (quadro != null) cancelAnimationFrame(quadro);
+    },
   };
 }
 
@@ -469,28 +479,47 @@ function mapaEmCanvas(alvo, matriz, opcoes) {
     contexto.putImageData(imagem, 0, 0);
   }
 
+  // A linha escolhida vale para clique, teclado e para a seleção feita em outro mapa.
+  let atual = selecionada ?? 0;
   function selecionar(i) {
     marca.hidden = i == null || i < 0 || i >= linhasN;
     if (marca.hidden) return;
+    atual = i;
     marca.style.top = `${(i / linhasN) * 100}%`;
     marca.style.height = `${100 / linhasN}%`;
+    if (aoEscolherLinha) {
+      canvas.setAttribute("aria-valuenow", String(i + 1));
+      canvas.setAttribute("aria-valuetext", rotulosLinhas[i] ?? `Neurônio ${i + 1}`);
+    }
   }
 
   if (aoEscolherLinha) {
-    // Sem um botão por linha, a escolha vem do clique e das setas do teclado.
+    // Sem um botão por linha, o canvas vira um controle deslizante vertical: clique ou setas.
     canvas.tabIndex = 0;
+    canvas.setAttribute("role", "slider");
+    canvas.setAttribute("aria-orientation", "vertical");
+    canvas.setAttribute("aria-valuemin", "1");
+    canvas.setAttribute("aria-valuemax", String(linhasN));
     canvas.setAttribute("aria-label", `${canvas.getAttribute("aria-label")}. Clique numa linha ou use as setas para escolher o neurônio.`);
-    let atual = selecionada ?? 0;
+    const escolher = (i) => {
+      const linha = Math.max(0, Math.min(linhasN - 1, i));
+      if (linha === atual && !marca.hidden) return;
+      atual = linha;
+      aoEscolherLinha(linha);
+    };
     canvas.addEventListener("click", (evento) => {
       const caixaCanvas = canvas.getBoundingClientRect();
-      atual = Math.min(linhasN - 1, Math.floor(((evento.clientY - caixaCanvas.top) / caixaCanvas.height) * linhasN));
-      aoEscolherLinha(atual);
+      escolher(Math.floor(((evento.clientY - caixaCanvas.top) / caixaCanvas.height) * linhasN));
     });
+    const passos = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 };
     canvas.addEventListener("keydown", (evento) => {
-      if (evento.key !== "ArrowUp" && evento.key !== "ArrowDown") return;
+      let alvoLinha = null;
+      if (evento.key in passos) alvoLinha = atual + passos[evento.key];
+      else if (evento.key === "Home") alvoLinha = 0;
+      else if (evento.key === "End") alvoLinha = linhasN - 1;
+      if (alvoLinha == null) return;
       evento.preventDefault();
-      atual = Math.max(0, Math.min(linhasN - 1, atual + (evento.key === "ArrowDown" ? 1 : -1)));
-      aoEscolherLinha(atual);
+      escolher(alvoLinha);
     });
     canvas.title = rotulosLinhas.length ? "Clique numa linha para inspecionar o neurônio" : "";
   }

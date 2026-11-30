@@ -21,7 +21,7 @@ const el = {
   relatorio: document.getElementById("relatorio"),
   botao: document.getElementById("treinar"),
   rotuloBotao: document.querySelector(".botao-primario__rotulo"),
-  anuncio: document.getElementById("anuncio"),
+  anuncio: document.getElementById("status-treino"),
 };
 
 let previa = null;
@@ -68,8 +68,12 @@ function correcaoPara(erro, config) {
       }
       return { rotulo: "Usar η = 0,1 e treinar", campo: "taxa", valor: "0,1" };
     }
-    case "lote":
-      return { rotulo: "Usar lote 16 e treinar", campo: "lote", valor: "16" };
+    case "lote": {
+      // Lote maior que o treino: a maior potência de 2 que ainda cabe nas amostras de treino.
+      const amostras = Number(erro.message.match(/\((\d+) amostras?\)/)?.[1]);
+      const alvo = amostras > 0 ? Math.min(16, 2 ** Math.floor(Math.log2(amostras))) : 16;
+      return { rotulo: `Usar lote ${alvo} e treinar`, campo: "lote", valor: String(alvo) };
+    }
     case "ativacao": {
       const padrao = config.modelo === "perceptron" ? "sigmoide" : "relu";
       return { rotulo: `Usar ${catalogo.ativacoes[padrao]} e treinar`, campo: "ativacao", valor: padrao };

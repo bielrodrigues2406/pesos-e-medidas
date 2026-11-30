@@ -281,9 +281,13 @@ function acompanharSumario(alvo) {
   // e o destaque é refeito quando o conteúdo acima cresce sem rolagem.
   const medirRegua = () => document.documentElement.style.setProperty("--altura-regua", `${Math.round(regua.offsetHeight)}px`);
   medirRegua();
+  let quadroMedida = null;
   const medidor = new ResizeObserver(() => {
-    medirRegua();
-    aoRolar();
+    quadroMedida ??= requestAnimationFrame(() => {
+      quadroMedida = null;
+      medirRegua();
+      aoRolar();
+    });
   });
   medidor.observe(regua);
   medidor.observe(alvo);
@@ -291,6 +295,7 @@ function acompanharSumario(alvo) {
     desligar: () => {
       window.removeEventListener("scroll", aoRolar);
       medidor.disconnect();
+      if (quadroMedida != null) cancelAnimationFrame(quadroMedida);
     },
   });
   marcar();
@@ -328,8 +333,9 @@ function diferencas(antes, agora, catalogo) {
 function desenharCurvas(alvo, r, irPara, anterior) {
   const { curvas } = r;
   // A curva de teste do treino anterior entra clara, para comparar sem competir.
+  // Cortada nas épocas do treino atual: o eixo X segue a régua, igual nos dois gráficos.
   const fantasma = (valores) => anterior
-    ? [{ nome: "teste, treino anterior", valores, cor: "var(--tinta-3)", tracejado: true, largura: 1.2 }]
+    ? [{ nome: "teste, treino anterior", valores: valores.slice(0, curvas.perda_teste.length), cor: "var(--tinta-3)", tracejado: true, largura: 1.2 }]
     : [];
   const mesmaPerda = anterior?.metricas.nome_perda === r.metricas.nome_perda;
   const perda = linhas(alvo.querySelector("#g-perda"), [
@@ -403,6 +409,7 @@ function desenharNeuronio(alvo, r, irPara) {
   let grafico = null;
   let modo = "primeiros";
   let atualizar = null;
+  let seletorComFoco = null; // o seletor usado pelo teclado volta a ter foco depois que o neurônio chega
 
   // Só a resposta do pedido mais recente desenha: clicar rápido em A e depois em B
   // não pode deixar a resposta atrasada de A por cima de B.
@@ -522,13 +529,18 @@ function desenharNeuronio(alvo, r, irPara) {
     alvo.querySelectorAll("select[data-seletor]").forEach((s) => s.addEventListener("change", () => {
       const novaCamada = s.dataset.seletor === "camada" ? Number(s.value) : camada;
       const novoNeuronio = s.dataset.seletor === "camada" ? 0 : Number(s.value);
+      seletorComFoco = s.dataset.seletor;
       definir("foco", { camada: novaCamada, neuronio: novoNeuronio });
-      alvo.querySelector(`select[data-seletor="${s.dataset.seletor}"]`)?.focus();
     }));
     alvo.querySelectorAll('input[name="modo-pesos"]').forEach((radio) => radio.addEventListener("change", () => {
       modo = radio.value;
       mostrar(estado.foco).then(() => alvo.querySelector(`input[value="${modo}"]`)?.focus());
     }));
+    // O HTML acabou de ser refeito: sem isto o foco cairia no body.
+    if (seletorComFoco) {
+      alvo.querySelector(`select[data-seletor="${seletorComFoco}"]`)?.focus();
+      seletorComFoco = null;
+    }
   }
 
   assinar("foco", (foco) => mostrar(foco));
@@ -580,7 +592,7 @@ function desenharCamadas(alvo, r, irPara) {
           <h3 class="camada-mapa__titulo">${escapar(c.nome)}</h3>
           <p class="camada-mapa__forma">${plural(c.forma[0], r.cnn && l === 0 ? "filtro" : "neurônio", r.cnn && l === 0 ? "filtros" : "neurônios")} × ${plural(c.W_inicial[0].length, "peso", "pesos")}</p>
         </header>
-        <div class="mapas ${pequena ? "mapas--valores" : ""}" style="--paineis:${paineis.length}">
+        <div class="mapas ${pequena ? "mapas--valores" : ""}" style="--paineis:${paineis.length}; --colunas-mapa:${c.W_inicial[0].length + 1}">
           ${paineis.map(([id, titulo]) => `
             <figure class="mapa-painel">
               <figcaption class="mapa-painel__titulo">${titulo}${id === "regua" ? ' <span class="mapa-painel__epoca" data-epoca-regua></span>' : ""}${id === "delta" ? ` <span class="mapa-painel__escala" title="O Δ tem escala própria, menor que a dos pesos">escala ±${escapar(compacto(escalaDoDelta(c)))}</span>` : ""}</figcaption>
@@ -956,10 +968,10 @@ function desenharConta(alvo, r) {
       sigmoide: "<i class=\"mat\">y</i> = 1 / (1 + <i class=\"mat\">e</i><sup>−<i>z</i></sup>)",
       tanh: "<i class=\"mat\">y</i> = tanh(<i class=\"mat\">z</i>)",
     }[ativacao];
-    // norte: waive NS-77 — o ponto é o sinal de multiplicação das fórmulas
+    // O ponto (·) é o sinal de multiplicação das fórmulas, não um separador decorativo.
     const regra = temDerivada
-      ? "Δ<i class=\"mat\">w<sub>i</sub></i> = <i class=\"mat\">η</i> · (<i class=\"mat\">t</i> − <i class=\"mat\">y</i>) · <i class=\"mat\">f</i>′(<i class=\"mat\">z</i>) · <i class=\"mat\">x<sub>i</sub></i>"
-      : "Δ<i class=\"mat\">w<sub>i</sub></i> = <i class=\"mat\">η</i> · (<i class=\"mat\">t</i> − <i class=\"mat\">y</i>) · <i class=\"mat\">x<sub>i</sub></i>";
+      ? "Δ<i class=\"mat\">w<sub>i</sub></i> = <i class=\"mat\">η</i> · (<i class=\"mat\">t</i> − <i class=\"mat\">y</i>) · <i class=\"mat\">f</i>′(<i class=\"mat\">z</i>) · <i class=\"mat\">x<sub>i</sub></i>" // norte: waive NS-77
+      : "Δ<i class=\"mat\">w<sub>i</sub></i> = <i class=\"mat\">η</i> · (<i class=\"mat\">t</i> − <i class=\"mat\">y</i>) · <i class=\"mat\">x<sub>i</sub></i>"; // norte: waive NS-77
     const fator = eta * sinal;
 
     alvo.innerHTML = `
@@ -1000,7 +1012,7 @@ function desenharConta(alvo, r) {
           </li>` : ""}
           <li class="conta__passo">
             <span class="conta__rotulo">Regra</span>
-            <span class="conta__expressao">${regra}, com <i class="mat">η</i> = ${String(eta).replace(".", ",")}</span>
+            <span class="conta__expressao">${regra}, com <i class="mat">η</i> = ${taxa(eta)}</span>
             <span class="conta__resultado">fator ${comSinal(fator, casas)}</span>
           </li>
         </ol>
@@ -1060,10 +1072,17 @@ function balanca(termos, bias, atributos) {
 
   const { largura, altura, eixoX, eixoY, braco } = BALANCA;
   // Pilha de blocos num prato: altura de cada bloco proporcional a |wᵢxᵢ|.
+  // Com muitos atributos, os menores viram um bloco "outros": a pilha nunca passa dos tirantes.
+  const MAX_BLOCOS = 6;
   const pilha = (lista, classe) => {
     let y = 0;
-    return lista
-      .sort((a, b) => Math.abs(b.v) - Math.abs(a.v))
+    const ordenada = [...lista].sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
+    if (ordenada.length > MAX_BLOCOS) {
+      const resto = ordenada.splice(MAX_BLOCOS - 1);
+      const v = resto.reduce((s, d) => s + d.v, 0);
+      ordenada.push({ v, nome: `outros ${resto.length}`, titulo: `outros ${resto.length} termos somados` });
+    }
+    return ordenada
       .map((d) => {
         const h = Math.max(3, (Math.abs(d.v) / maior) * 64);
         y -= h + 2;

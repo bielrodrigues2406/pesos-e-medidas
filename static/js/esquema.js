@@ -246,8 +246,12 @@ export function criarEsquema(alvo, desenho, { aoEscolher, foco, pulsar = false }
     }
   }
 
+  let quadroMedida = null;
   const observador = new ResizeObserver(() => {
-    if (alvo.clientWidth !== largura) desenhar();
+    quadroMedida ??= requestAnimationFrame(() => {
+      quadroMedida = null;
+      if (alvo.clientWidth !== largura) desenhar();
+    });
   });
   observador.observe(alvo);
   desenhar();
@@ -263,6 +267,7 @@ export function criarEsquema(alvo, desenho, { aoEscolher, foco, pulsar = false }
     },
     desligar() {
       observador.disconnect();
+      if (quadroMedida != null) cancelAnimationFrame(quadroMedida);
       pulso?.parar();
     },
   };

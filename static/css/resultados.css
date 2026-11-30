@@ -443,7 +443,7 @@
   height: 2.5rem;
   display: grid;
   place-items: center;
-  border: 1px solid var(--fio-forte);
+  border: 1px solid var(--fio-controle);
   border-radius: 50%;
   background: var(--folha);
   color: var(--tinta);
@@ -602,6 +602,7 @@
 
 .secao {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--e-5);
   min-width: 0;
   scroll-margin-top: calc(var(--altura-topo) + 6rem);
@@ -1088,6 +1089,12 @@
   }
 }
 
+/* Com números nas células, cada painel precisa de ~2,5rem por coluna para caber "−0,59";
+   se não couber, os painéis descem para a linha de baixo em vez de cortar o último dígito. */
+.mapas--valores {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--colunas-mapa) * 2.5rem)), 1fr));
+}
+
 .mapa-painel {
   display: grid;
   gap: var(--e-2);
@@ -1149,11 +1156,18 @@ button.mapa__linha:hover {
   overflow: hidden;
 }
 
+/* A fonte acompanha a largura da célula: em tela estreita "−0,59" encolhe em vez de perder o último dígito. */
+.mapa--valores {
+  container-type: inline-size;
+}
+
 .mapa--valores .mapa__celula {
   aspect-ratio: auto;
   min-height: 1.75rem;
   display: grid;
   place-items: center;
+  font-size: clamp(0.5rem, 100cqi / var(--colunas) * 0.26, var(--texto-11));
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1413,10 +1427,15 @@ button.mapa__linha:hover {
   font-weight: 400;
 }
 
+#confusao {
+  min-width: 0;
+}
+
+/* Do tamanho da tabela, mas nunca mais larga que a seção: acima disso rola por dentro. */
 #confusao .tabela-rolagem {
-  justify-self: start;
+  width: fit-content;
+  max-width: 100%;
   background: var(--folha);
-  display: inline-block;
   border-radius: var(--raio-painel);
 }
 
@@ -1771,6 +1790,15 @@ button.mapa__linha:hover {
   scrollbar-width: none;
 }
 
+/* Em tela estreita o sumário rola de lado: a borda direita esmaece para mostrar que há mais,
+   e a folga no fim deixa o último item sair inteiro de baixo do esmaecido. */
+@media (max-width: 48rem) {
+  .sumario {
+    padding-right: var(--e-8);
+    mask-image: linear-gradient(to right, black calc(100% - var(--e-8)), transparent);
+  }
+}
+
 .sumario__item {
   position: relative;
   flex: none;
@@ -2043,7 +2071,7 @@ html {
   justify-self: start;
   min-height: 2.25rem;
   padding: 0 var(--e-4);
-  border: 1px solid var(--fio-forte);
+  border: 1px solid var(--fio-controle);
   border-radius: var(--raio-controle);
   background: transparent;
   font-size: var(--texto-14);
