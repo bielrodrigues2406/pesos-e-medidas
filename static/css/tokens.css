@@ -31,6 +31,7 @@
   --afundado: oklch(0.948 0.008 240);
   --fio: oklch(0.892 0.01 245);
   --fio-forte: oklch(0.79 0.014 245);
+  --fio-controle: oklch(0.62 0.016 245); /* borda de campo, ficha e trilho: 3,1:1 ou mais sobre papel, folha e afundado */
 
   /* Tinta */
   --tinta: oklch(0.245 0.028 258);

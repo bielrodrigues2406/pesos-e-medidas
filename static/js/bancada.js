@@ -525,8 +525,12 @@ export function criarBancada(formulario, catalogo, { aoMudar, aoTreinar }) {
     enviar(evento.dataTransfer.files[0]);
   });
 
+  // Durante um treino, um segundo envio só abortaria o primeiro e pesaria no servidor;
+  // para trocar de ideia existe o "Cancelar" do painel de treino.
+  let treinando = false;
   formulario.addEventListener("submit", (evento) => {
     evento.preventDefault();
+    if (treinando) return;
     aoTreinar(ler());
   });
 
@@ -562,6 +566,7 @@ export function criarBancada(formulario, catalogo, { aoMudar, aoTreinar }) {
     definir,
     focarCampo,
     ocupado(sim) {
+      treinando = sim;
       formulario.querySelector(".bancada__rolagem").inert = sim;
     },
     iniciar: mudou,
