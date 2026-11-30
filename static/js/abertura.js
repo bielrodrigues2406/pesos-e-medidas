@@ -2,30 +2,13 @@
 // narrativa surge palavra por palavra. "Abrir a bancada" sobe a abertura como cortina.
 
 const REPOUSO = 139; // ângulo da agulha sobre a escala, em graus
-const CHAVE_VISTA = "pesos-e-medidas:abertura-vista";
-
 const reduzido = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-function lerSessao() {
-  try {
-    return sessionStorage.getItem(CHAVE_VISTA) === "1";
-  } catch {
-    return false;
-  }
-}
-
-function gravarSessao() {
-  try {
-    sessionStorage.setItem(CHAVE_VISTA, "1");
-  } catch {
-    // Sem armazenamento: a abertura volta a cada carregamento, sem prejuízo.
-  }
-}
 
 // ------------------------------------------------------------------ agulha
 
 // Mola amortecida: a agulha procura o alvo e oscila como o ponteiro de uma balança.
-function criarAgulha(agulha, sombra) {
+// Gira juntos a agulha e as duas sombras (cada uma com seu deslocamento fixo).
+function criarAgulha(partes) {
   let angulo = REPOUSO - 32;
   let velocidade = 0;
   let alvo = REPOUSO;
@@ -35,8 +18,8 @@ function criarAgulha(agulha, sombra) {
   let ativo = true;
 
   function desenhar() {
-    agulha.setAttribute("transform", `rotate(${angulo.toFixed(3)})`);
-    sombra.firstElementChild.setAttribute("transform", `rotate(${angulo.toFixed(3)})`);
+    const giro = `rotate(${angulo.toFixed(3)})`;
+    partes.forEach((parte) => parte.setAttribute("transform", giro));
   }
 
   function passo(agora) {
@@ -72,6 +55,7 @@ function criarAgulha(agulha, sombra) {
     parar() {
       ativo = false;
       if (quadro) cancelAnimationFrame(quadro);
+      quadro = null; // sem isto, retomar() acha que ainda está rodando
     },
     retomar() {
       if (reduzido() || quadro) return;
@@ -131,16 +115,30 @@ export function iniciarAbertura({ aoEntrar }) {
   const frases = abertura.querySelectorAll(".abertura__historia li");
   const acoes = abertura.querySelector(".abertura__acoes");
   const entrar = abertura.querySelector("#entrar");
-  const agulha = criarAgulha(abertura.querySelector("#agulha"), abertura.querySelector("#agulha-sombra-grupo"));
+  const agulha = criarAgulha([...abertura.querySelectorAll("[data-gira]")]);
 
   const letras = quebrarTitulo(titulo);
   const trechos = quebrarFrases(frases);
   const animacoes = [];
   let apresentando = false;
 
+  // O botão só recebe foco automático de quem está usando o teclado; com o mouse,
+  // o anel de foco apareceria sem motivo.
+  let usouTeclado = false;
+  document.addEventListener("keydown", () => (usouTeclado = true), { capture: true });
+  document.addEventListener("pointerdown", () => (usouTeclado = false), { capture: true });
+  function focarEntrar() {
+    if (usouTeclado) entrar.focus({ preventScroll: true });
+  }
+
+  // Cada apresentação ganha um número; reabrir pelo logotipo invalida a anterior,
+  // que estaria esperando um setTimeout e voltaria a mexer na tela.
+  let geracao = 0;
+
   async function apresentar() {
+    const minha = ++geracao;
     if (reduzido()) {
-      entrar.focus({ preventScroll: true });
+      focarEntrar();
       return;
     }
     apresentando = true;
@@ -160,11 +158,12 @@ export function iniciarAbertura({ aoEntrar }) {
     });
 
     await espera(260 + letras.length * 62 + 520);
+    if (minha !== geracao) return;
 
     // Narrativa: cada frase acrescenta um peso; a agulha balança e assenta.
     const toques = [3.2, -2.4, 1.6];
     for (const [i, palavras] of trechos.entries()) {
-      if (!apresentando) return;
+      if (!apresentando || minha !== geracao) return;
       agulha.impulso(toques[i] ?? 1);
       palavras.forEach((trecho, j) => {
         animacoes.push(trecho.animate([
@@ -174,13 +173,30 @@ export function iniciarAbertura({ aoEntrar }) {
       });
       await espera(palavras.length * 34 + 620);
     }
+    // Pulou durante a última frase: adiantar() já mostrou tudo e cuidou do foco.
+    if (!apresentando || minha !== geracao) return;
 
     animacoes.push(acoes.animate([
       { opacity: 0, transform: "translateY(10px)" },
       { opacity: 1, transform: "translateY(0)" },
     ], { duration: 520, easing: "cubic-bezier(0.16, 1, 0.3, 1)", fill: "both" }));
     apresentando = false;
-    entrar.focus({ preventScroll: true });
+    focarEntrar();
+    medir();
+  }
+
+  // Depois da narrativa a balança continua medindo: de tempos em tempos um novo
+  // valor chega e a agulha procura a nova posição, oscila e assenta.
+  let medicao = null;
+  function medir() {
+    clearTimeout(medicao);
+    if (reduzido() || abertura.hidden) return;
+    medicao = setTimeout(() => {
+      const leitura = REPOUSO + (Math.random() * 13 - 6);
+      agulha.alvo(leitura);
+      agulha.impulso((Math.random() - 0.5) * 3);
+      medir();
+    }, 2600 + Math.random() * 2600);
   }
 
   // Qualquer clique ou tecla durante a apresentação adianta tudo para o fim.
@@ -193,12 +209,16 @@ export function iniciarAbertura({ aoEntrar }) {
       el.style.opacity = 1;
     });
     abertura.classList.remove("abertura--animando");
-    entrar.focus({ preventScroll: true });
+    focarEntrar();
+    medir();
   }
 
+  let saindo = false;
   async function sair() {
-    gravarSessao();
+    if (saindo) return; // a roda do mouse dispara vários eventos seguidos
+    saindo = true;
     adiantar();
+    clearTimeout(medicao);
     if (reduzido()) {
       fechar();
       return;
@@ -216,22 +236,35 @@ export function iniciarAbertura({ aoEntrar }) {
       { transform: "translateY(0)" },
       { transform: "translateY(-100%)" },
     ], { duration: 820, easing: "cubic-bezier(0.76, 0, 0.24, 1)", fill: "forwards" });
-    await cortina.finished;
+    // Com o navegador sobrecarregado a animação pode atrasar; a bancada abre mesmo assim.
+    await Promise.race([cortina.finished.catch(() => {}), espera(1300)]);
     fechar();
   }
 
+  // Enquanto a abertura cobre a tela, o resto da página fica fora do Tab e do leitor de tela.
+  const fundo = [...document.body.children].filter((el) => el !== abertura && el.tagName !== "SCRIPT");
+  function bloquearFundo(sim) {
+    fundo.forEach((el) => (el.inert = sim));
+  }
+
   function fechar() {
+    clearTimeout(medicao);
     agulha.parar();
     abertura.hidden = true;
     document.body.classList.remove("com-abertura");
+    bloquearFundo(false);
     aoEntrar();
   }
 
   function abrir() {
+    saindo = false;
     abertura.getAnimations({ subtree: true }).forEach((a) => a.cancel());
     animacoes.length = 0;
+    // adiantar() deixou opacidade fixa nas peças; sem limpar, elas não animariam de novo.
+    [...letras, ...trechos.flat(), acoes].forEach((el) => el.style.removeProperty("opacity"));
     abertura.hidden = false;
     document.body.classList.add("com-abertura");
+    bloquearFundo(true);
     agulha.alvo(REPOUSO);
     agulha.retomar();
     apresentar();
@@ -262,13 +295,9 @@ export function iniciarAbertura({ aoEntrar }) {
     if (evento.deltaY > 30 && !apresentando) sair();
   }, { passive: true });
 
-  if (lerSessao()) {
-    abertura.hidden = true;
-    document.body.classList.remove("com-abertura");
-    agulha.parar();
-  } else {
-    apresentar();
-  }
+  // A página sempre começa pela abertura; o logotipo da bancada volta para ela.
+  bloquearFundo(true);
+  apresentar();
 
   return { abrir };
 }

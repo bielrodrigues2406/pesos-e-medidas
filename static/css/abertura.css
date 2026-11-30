@@ -31,13 +31,17 @@
 }
 
 .abertura__sombra {
-  fill: oklch(0.2 0.03 250 / 0.38);
+  fill: oklch(0.24 0.025 250 / 0.28);
 }
 
-.abertura__reflexo {
-  stroke: oklch(1 0 0 / 0.45);
-  stroke-width: 0.9;
-  stroke-linecap: round;
+/* Chanfro: a face de cima da agulha pega a luz da janela, sem o traço branco duro de antes. */
+.abertura__chanfro {
+  fill: oklch(1 0 0 / 0.2);
+}
+
+.abertura__vidro {
+  mix-blend-mode: screen;
+  pointer-events: none;
 }
 
 .abertura__veu {
@@ -51,22 +55,8 @@
 .abertura__conteudo {
   position: relative;
   display: grid;
-  grid-template-rows: auto 1fr;
   min-height: 100dvh;
   padding: clamp(1.25rem, 3vw, 2.5rem) clamp(1.25rem, 5vw, 5rem);
-}
-
-.abertura__marca {
-  display: flex;
-  align-items: center;
-  gap: var(--e-3);
-  font-size: var(--texto-14);
-  color: var(--tinta-2);
-}
-
-.abertura__marca .marca__simbolo {
-  width: 1.75rem;
-  height: 1.75rem;
 }
 
 .abertura__texto {
@@ -160,7 +150,7 @@
 
 .abertura__dica {
   font-size: var(--texto-13);
-  color: var(--tinta-2);
+  color: var(--tinta); /* sobre a foto, --tinta-2 ficava em ~4,2:1 */
 }
 
 /* Estado inicial só quando o script vai animar: sem JS, tudo aparece pronto. */
