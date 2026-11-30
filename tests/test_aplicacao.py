@@ -140,6 +140,11 @@ def test_csv_ordena_classes_numericas_e_conta_linhas_vazias():
         dados.carregar_csv(b"x,classe\n1,a\n\n1,2,b\n", "vazia.csv")
 
 
+def test_csv_com_uma_linha_ruim_mantem_o_separador_e_aponta_a_linha():
+    with pytest.raises(dados.ErroDeDados, match="linha 3 tem 2 colunas"):
+        dados.carregar_csv(b"x;y;classe\n1,5;2,0;a\n1,5;2,0\n3,0;4,0;b\n", "mal.csv")
+
+
 def test_csv_binario_e_nan_sao_recusados():
     with pytest.raises(dados.ErroDeDados, match="não é texto"):
         dados.carregar_csv(b"PK\x03\x04\x00\x00binario", "planilha.csv")

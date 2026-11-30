@@ -186,18 +186,23 @@ SEPARADORES = (";", "\t", ",")
 
 
 def _detectar_separador(linhas: list) -> str:
-    """Escolhe o separador que divide as primeiras linhas no mesmo número de colunas.
+    """Escolhe o separador com que mais linhas concordam com o cabeçalho.
 
     O csv.Sniffer erra com ";" e vírgula decimal (1,5;2,3;a); contar colunas não erra.
+    Uma linha malformada não desqualifica o separador: ela é apontada depois, com o número.
     """
     amostra = [linha for linha in linhas[:30] if linha.strip()]
-    melhor, melhor_colunas = ",", 1
+    if not amostra:
+        return ","
+    melhor, melhor_nota = ",", (0, 1)
     for separador in SEPARADORES:
-        contagens = {len(next(csv.reader([linha], delimiter=separador))) for linha in amostra}
-        if len(contagens) == 1:
-            colunas = contagens.pop()
-            if colunas > melhor_colunas:
-                melhor, melhor_colunas = separador, colunas
+        contagens = [len(next(csv.reader([linha], delimiter=separador))) for linha in amostra]
+        colunas = contagens[0]
+        if colunas < 2:
+            continue
+        nota = (sum(c == colunas for c in contagens), colunas)
+        if nota > melhor_nota:
+            melhor, melhor_nota = separador, nota
     return melhor
 
 
