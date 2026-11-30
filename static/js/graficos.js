@@ -480,7 +480,8 @@ function mapaEmCanvas(alvo, matriz, opcoes) {
   }
 
   // A linha escolhida vale para clique, teclado e para a seleção feita em outro mapa.
-  let atual = selecionada ?? 0;
+  // −1 enquanto nenhuma linha deste mapa está escolhida: a primeira seta para baixo vai à linha 1.
+  let atual = selecionada ?? -1;
   function selecionar(i) {
     marca.hidden = i == null || i < 0 || i >= linhasN;
     if (marca.hidden) return;
@@ -500,6 +501,9 @@ function mapaEmCanvas(alvo, matriz, opcoes) {
     canvas.setAttribute("aria-orientation", "vertical");
     canvas.setAttribute("aria-valuemin", "1");
     canvas.setAttribute("aria-valuemax", String(linhasN));
+    // Obrigatório num slider, mesmo antes de escolher: começa na primeira linha.
+    canvas.setAttribute("aria-valuenow", "1");
+    canvas.setAttribute("aria-valuetext", rotulosLinhas[0] ?? "Neurônio 1");
     canvas.setAttribute("aria-label", `${canvas.getAttribute("aria-label")}. Clique numa linha ou use as setas para escolher o neurônio.`);
     const escolher = (i) => {
       const linha = Math.max(0, Math.min(linhasN - 1, i));

@@ -1147,6 +1147,10 @@ button.mapa__linha:hover {
 
 .mapa__celula {
   display: block;
+  /* Largura definida pela coluna: sem isto o aspect-ratio converte a altura mínima
+     numa largura de ~20 px, e mapas com muitas colunas (a densa da CNN) vazam do painel. */
+  width: 100%;
+  min-width: 0;
   min-height: 0.875rem;
   aspect-ratio: 1.4;
   border-radius: 1px;
@@ -1156,9 +1160,14 @@ button.mapa__linha:hover {
   overflow: hidden;
 }
 
-/* A fonte acompanha a largura da célula: em tela estreita "−0,59" encolhe em vez de perder o último dígito. */
+/* Com números, cada coluna precisa de ~2,25rem para "−0,59" em 11 px. Em tela estreita o
+   painel rola de lado em vez de encolher a fonte ou cortar o último dígito. */
+.mapa-painel__corpo:has(> .mapa--valores) {
+  overflow-x: auto;
+}
+
 .mapa--valores {
-  container-type: inline-size;
+  min-width: calc(var(--colunas) * 2.25rem);
 }
 
 .mapa--valores .mapa__celula {
@@ -1166,8 +1175,6 @@ button.mapa__linha:hover {
   min-height: 1.75rem;
   display: grid;
   place-items: center;
-  font-size: clamp(0.5rem, 100cqi / var(--colunas) * 0.26, var(--texto-11));
-  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
 }
 
