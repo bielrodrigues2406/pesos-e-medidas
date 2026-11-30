@@ -186,21 +186,25 @@ SEPARADORES = (";", "\t", ",")
 
 
 def _detectar_separador(linhas: list) -> str:
-    """Escolhe o separador com que mais linhas concordam com o cabeçalho.
+    """Escolhe o separador que mais produz números e com que mais linhas concordam.
 
     O csv.Sniffer erra com ";" e vírgula decimal (1,5;2,3;a); contar colunas não erra.
     Uma linha malformada não desqualifica o separador: ela é apontada depois, com o número.
+    Sem cabeçalho, "1,5;2,0;a" também divide em 3 pela vírgula, mas em pedaços que não são
+    números ("5;2"); por isso os campos numéricos pesam primeiro.
     """
     amostra = [linha for linha in linhas[:30] if linha.strip()]
     if not amostra:
         return ","
-    melhor, melhor_nota = ",", (0, 1)
+    melhor, melhor_nota = ",", (-1, 0, 1)
     for separador in SEPARADORES:
-        contagens = [len(next(csv.reader([linha], delimiter=separador))) for linha in amostra]
-        colunas = contagens[0]
+        campos = [next(csv.reader([linha], delimiter=separador)) for linha in amostra]
+        colunas = len(campos[0])
         if colunas < 2:
             continue
-        nota = (sum(c == colunas for c in contagens), colunas)
+        numericos = sum(_eh_numero(campo) for linha in campos for campo in linha)
+        concordam = sum(len(linha) == colunas for linha in campos)
+        nota = (numericos, concordam, colunas)
         if nota > melhor_nota:
             melhor, melhor_nota = separador, nota
     return melhor

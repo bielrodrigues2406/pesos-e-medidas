@@ -143,6 +143,9 @@ def test_csv_ordena_classes_numericas_e_conta_linhas_vazias():
 def test_csv_com_uma_linha_ruim_mantem_o_separador_e_aponta_a_linha():
     with pytest.raises(dados.ErroDeDados, match="linha 3 tem 2 colunas"):
         dados.carregar_csv(b"x;y;classe\n1,5;2,0;a\n1,5;2,0\n3,0;4,0;b\n", "mal.csv")
+    # Sem cabeçalho, a vírgula também divide em 3, mas em pedaços que não são números.
+    with pytest.raises(dados.ErroDeDados, match="linha 2 tem 2 colunas"):
+        dados.carregar_csv(b"1,5;2,0;a\n2,5;3,0\n3,5;4,0;b\n4,5;5,0;b\n", "sem_cabecalho.csv")
 
 
 def test_csv_binario_e_nan_sao_recusados():
