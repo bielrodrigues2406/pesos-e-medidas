@@ -93,3 +93,49 @@ def test_gradientes_da_cnn_batem_com_a_derivada_numerica(lote, ativacao, kernel)
 def test_mlp_recusa_degrau():
     with pytest.raises(ValueError):
         MLP(4, [3], 2, obter("degrau"), taxa=0.1, semente=0)
+
+
+class _ModeloQueDiverge:
+    """Modelo mínimo cujos pesos explodem na segunda época."""
+
+    def __init__(self):
+        self.W = np.zeros((1, 1))
+        self.b = np.zeros(1)
+        self.ajustes = 0
+
+    def parametros(self):
+        return [(self.W, self.b)]
+
+    def ajustar(self, X, y):
+        self.ajustes += 1
+        if self.ajustes >= 2:
+            self.W[:] = np.inf
+
+    def avaliar(self, X, y):
+        return float(self.W.sum()), np.zeros(len(y), dtype=int)
+
+
+def test_treino_para_na_epoca_em_que_diverge():
+    X, y = np.zeros((4, 1)), np.zeros(4, dtype=int)
+    historico = treinar(_ModeloQueDiverge(), X, y, X, y, epocas=50, lote=4, semente=0)
+    assert historico.divergiu_na_epoca == 2
+    assert historico.n_epocas == 2
+
+
+@pytest.mark.parametrize("ativacao", ["tanh", "sigmoide"])
+def test_perceptron_com_lote_aplica_a_media_das_contribuicoes(ativacao):
+    f = obter(ativacao)
+    modelo = Perceptron(2, 2, f, taxa=0.2, semente=0)
+    W0 = modelo.W.copy()
+    X = np.array([[1.0, 0.0], [0.0, 1.0]])
+    y = np.array([1, 0])
+    z = X @ W0.T + modelo.b
+    sinal = (modelo.alvos(y) - f.funcao(z)) * f.derivada(z)
+    esperado = W0 + 0.2 * (sinal.T @ X) / 2
+    modelo.ajustar(X, y)
+    np.testing.assert_allclose(modelo.W, esperado)
+
+
+def test_cnn_recusa_degrau():
+    with pytest.raises(ValueError):
+        CNN((8, 8), 2, 3, 10, obter("degrau"), taxa=0.1, semente=0)
