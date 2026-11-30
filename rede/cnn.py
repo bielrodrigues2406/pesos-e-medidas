@@ -15,6 +15,8 @@ from .mlp import inicializar
 class CNN:
     def __init__(self, forma_imagem: tuple, n_filtros: int, kernel: int, n_classes: int,
                  ativacao: Ativacao, taxa: float, semente: int):
+        if ativacao.derivada is None:
+            raise ValueError("A CNN precisa de uma ativação diferenciável.")
         altura, largura = forma_imagem
         if kernel > min(altura, largura) - 1:
             raise ValueError("O kernel precisa ser menor que a imagem.")
@@ -75,6 +77,10 @@ class CNN:
 
     def perda(self, X: np.ndarray, y: np.ndarray) -> float:
         return entropia_cruzada(self._propagar(X)["probabilidades"], y)
+
+    def avaliar(self, X: np.ndarray, y: np.ndarray) -> tuple:
+        probabilidades = self._propagar(X)["probabilidades"]
+        return entropia_cruzada(probabilidades, y), np.argmax(probabilidades, axis=1)
 
     # -------------------------------------------------------- retropropagação
 

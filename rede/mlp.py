@@ -30,7 +30,12 @@ class MLP:
 
         rng = np.random.default_rng(semente)
         tamanhos = [n_entradas, *ocultas, n_classes]
-        self.W = [inicializar(rng, a, b, ativacao.chave) for a, b in zip(tamanhos[:-1], tamanhos[1:])]
+        pares = list(zip(tamanhos[:-1], tamanhos[1:]))
+        # Ocultas seguem a ativação escolhida; a saída alimenta o softmax e usa Xavier.
+        self.W = [
+            inicializar(rng, a, b, ativacao.chave if i < len(pares) - 1 else "sigmoide")
+            for i, (a, b) in enumerate(pares)
+        ]
         self.b = [np.zeros(b) for b in tamanhos[1:]]
 
     def parametros(self) -> list:
@@ -54,6 +59,10 @@ class MLP:
 
     def perda(self, X: np.ndarray, y: np.ndarray) -> float:
         return entropia_cruzada(self.probabilidades(X), y)
+
+    def avaliar(self, X: np.ndarray, y: np.ndarray) -> tuple:
+        probabilidades = self.probabilidades(X)
+        return entropia_cruzada(probabilidades, y), np.argmax(probabilidades, axis=1)
 
     def gradientes(self, X: np.ndarray, y: np.ndarray):
         liquidas, saidas = self._propagar(X)

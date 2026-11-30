@@ -18,6 +18,11 @@ def _sigmoide(z: np.ndarray) -> np.ndarray:
     return saida
 
 
+def _derivada_sigmoide(z: np.ndarray) -> np.ndarray:
+    s = _sigmoide(z)
+    return s * (1.0 - s)
+
+
 @dataclass(frozen=True)
 class Ativacao:
     chave: str
@@ -44,7 +49,7 @@ ATIVACOES = {
         chave="sigmoide",
         nome="Sigmoide",
         funcao=_sigmoide,
-        derivada=lambda z: _sigmoide(z) * (1.0 - _sigmoide(z)),
+        derivada=lambda z: _derivada_sigmoide(z),
     ),
     "tanh": Ativacao(
         chave="tanh",

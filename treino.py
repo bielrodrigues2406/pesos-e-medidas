@@ -1,5 +1,6 @@
 """Valida a configuração vinda do formulário, treina e monta a resposta da página."""
 
+import threading
 import uuid
 from collections import OrderedDict
 from dataclasses import dataclass
@@ -17,9 +18,10 @@ from rede.perceptron import Perceptron
 class ErroDeEntrada(ValueError):
     """Configuração inválida; a mensagem é mostrada ao lado do campo."""
 
-    def __init__(self, mensagem: str, campo: str = None):
+    def __init__(self, mensagem: str, campo: str = None, status: int = 400):
         super().__init__(mensagem)
         self.campo = campo
+        self.status = status
 
 
 MODELOS = {
@@ -61,6 +63,11 @@ class Execucao:
 
 
 _execucoes: "OrderedDict[str, Execucao]" = OrderedDict()
+_trava = threading.Lock()  # o servidor de desenvolvimento atende em várias threads
+
+
+def _br(valor: float) -> str:
+    return f"{valor:g}".replace(".", ",")
 
 
 # ------------------------------------------------------------------ validação
@@ -81,7 +88,7 @@ def _real(form: dict, campo: str, minimo: float, maximo: float, rotulo: str) -> 
     except ValueError:
         raise ErroDeEntrada(f"{rotulo} precisa ser um número.", campo) from None
     if not np.isfinite(valor) or not minimo < valor <= maximo:
-        raise ErroDeEntrada(f"{rotulo} precisa ficar entre {minimo:g} (exclusive) e {maximo:g}.", campo)
+        raise ErroDeEntrada(f"{rotulo} precisa ficar entre {_br(minimo)} (exclusive) e {_br(maximo)}.", campo)
     return valor
 
 
@@ -199,9 +206,11 @@ def executar(form: dict) -> dict:
         modelo, X_treino, particao.y_treino, X_teste, particao.y_teste,
         epocas=config["epocas"], lote=config["lote"], semente=config["semente"],
     )
-    if not np.all(np.isfinite(historico.perda_treino)):
+    if historico.divergiu_na_epoca is not None:
         raise ErroDeEntrada(
-            "O treino divergiu: a perda virou infinita. Diminua a taxa de aprendizado.", "taxa"
+            f"O treino divergiu na época {historico.divergiu_na_epoca}: a perda virou infinita. "
+            "Diminua a taxa de aprendizado.",
+            "taxa",
         )
 
     id_execucao = uuid.uuid4().hex[:12]
@@ -210,7 +219,6 @@ def executar(form: dict) -> dict:
     previsto = modelo.prever(X_teste)
     resposta = {
         "id": id_execucao,
-        "config": config,
         "base": base.resumo() | {"treino": int(len(particao.y_treino)), "teste": int(len(particao.y_teste))},
         "metricas": {
             "acuracia_treino": historico.acuracia_treino[-1],
@@ -244,18 +252,20 @@ def executar(form: dict) -> dict:
                 "mapas_finais": modelo.mapas_de_ativacao(amostra)[0],
             },
         }
-    return _para_json(resposta)
+    # A configuração volta como veio: arredondar faria η = 0,0000001 aparecer como 0.
+    return _para_json(resposta) | {"config": config}
 
 
 def trajetoria(id_execucao: str, camada: int, neuronio: int) -> dict:
-    execucao = _execucoes.get(id_execucao)
+    with _trava:
+        execucao = _execucoes.get(id_execucao)
     if execucao is None:
-        raise ErroDeEntrada("Esse treino expirou da memória do servidor. Treine de novo.")
+        raise ErroDeEntrada("Esse treino expirou da memória do servidor. Treine de novo.", status=404)
     historico = execucao.historico
     if not 0 <= camada < len(historico.pesos[0]):
-        raise ErroDeEntrada("Camada inexistente.")
+        raise ErroDeEntrada("Camada inexistente.", status=404)
     if not 0 <= neuronio < historico.pesos[0][camada].shape[0]:
-        raise ErroDeEntrada("Neurônio inexistente nessa camada.")
+        raise ErroDeEntrada("Neurônio inexistente nessa camada.", status=404)
     bias, pesos = historico.trajetoria(camada, neuronio)
     return _para_json({
         "camada": camada,
@@ -269,9 +279,10 @@ def trajetoria(id_execucao: str, camada: int, neuronio: int) -> dict:
 # ---------------------------------------------------------------- utilidades
 
 def _guardar(id_execucao: str, execucao: Execucao) -> None:
-    _execucoes[id_execucao] = execucao
-    while len(_execucoes) > EXECUCOES_GUARDADAS:
-        _execucoes.popitem(last=False)
+    with _trava:
+        _execucoes[id_execucao] = execucao
+        while len(_execucoes) > EXECUCOES_GUARDADAS:
+            _execucoes.popitem(last=False)
 
 
 def _resumo_camadas(historico: Historico, nomes, entradas, saidas) -> list:

@@ -12,6 +12,11 @@ from rede import ativacoes
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024
+# Sem isto, um servidor aberto há tempo entrega o HTML antigo com o JavaScript novo.
+app.config["TEMPLATES_AUTO_RELOAD"] = True
+app.jinja_env.auto_reload = True
+# Estáticos revalidados a cada carregamento: os módulos JS se importam sem número de versão.
+app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 0
 app.json.ensure_ascii = False
 app.json.sort_keys = False
 # O filtro tojson do Jinja ordena as chaves por padrão; a ordem aqui é a da interface.
@@ -56,12 +61,12 @@ def trajetoria(id_execucao, camada, neuronio):
 
 @app.errorhandler(treino.ErroDeEntrada)
 def erro_de_entrada(erro):
-    return _erro(str(erro), campo=erro.campo)
+    return _erro(str(erro), campo=erro.campo, status=erro.status)
 
 
 @app.errorhandler(dados.ErroDeDados)
 def erro_de_dados(erro):
-    return _erro(str(erro), campo="base")
+    return _erro(str(erro), campo=erro.campo)
 
 
 @app.errorhandler(RequestEntityTooLarge)

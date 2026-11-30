@@ -7,6 +7,7 @@ achatado). A época 0 corresponde aos valores iniciais, antes de qualquer ajuste
 
 from dataclasses import dataclass, field
 from time import perf_counter
+from typing import Optional
 
 import numpy as np
 
@@ -20,6 +21,7 @@ class Historico:
     acuracia_treino: list = field(default_factory=list)
     acuracia_teste: list = field(default_factory=list)
     duracao_s: float = 0.0
+    divergiu_na_epoca: Optional[int] = None
 
     @property
     def n_epocas(self) -> int:
@@ -29,10 +31,13 @@ class Historico:
         camadas = modelo.parametros()
         self.pesos.append([W.copy() for W, _ in camadas])
         self.bias.append([b.copy() for _, b in camadas])
-        self.perda_treino.append(modelo.perda(X_treino, y_treino))
-        self.perda_teste.append(modelo.perda(X_teste, y_teste))
-        self.acuracia_treino.append(acuracia(modelo.prever(X_treino), y_treino))
-        self.acuracia_teste.append(acuracia(modelo.prever(X_teste), y_teste))
+        # Uma propagação por conjunto dá a perda e a previsão juntas.
+        perda, previsto = modelo.avaliar(X_treino, y_treino)
+        self.perda_treino.append(perda)
+        self.acuracia_treino.append(acuracia(previsto, y_treino))
+        perda, previsto = modelo.avaliar(X_teste, y_teste)
+        self.perda_teste.append(perda)
+        self.acuracia_teste.append(acuracia(previsto, y_teste))
 
     def norma_da_variacao(self, camada: int) -> list:
         """Norma de Frobenius de W(e) - W(e-1) para cada época e >= 1."""
@@ -58,12 +63,17 @@ def treinar(modelo, X_treino, y_treino, X_teste, y_teste, epocas, lote, semente)
     inicio = perf_counter()
 
     historico.registrar(modelo, X_treino, y_treino, X_teste, y_teste)
-    for _ in range(epocas):
+    for epoca in range(1, epocas + 1):
         ordem = rng.permutation(len(X_treino))
-        for inicio_lote in range(0, len(ordem), lote):
-            indices = ordem[inicio_lote:inicio_lote + lote]
-            modelo.ajustar(X_treino[indices], y_treino[indices])
-        historico.registrar(modelo, X_treino, y_treino, X_teste, y_teste)
+        with np.errstate(over="ignore", invalid="ignore"):
+            for inicio_lote in range(0, len(ordem), lote):
+                indices = ordem[inicio_lote:inicio_lote + lote]
+                modelo.ajustar(X_treino[indices], y_treino[indices])
+            historico.registrar(modelo, X_treino, y_treino, X_teste, y_teste)
+        # Perda infinita não volta: parar aqui poupa o resto das épocas.
+        if not np.isfinite(historico.perda_treino[-1]):
+            historico.divergiu_na_epoca = epoca
+            break
 
     historico.duracao_s = perf_counter() - inicio
     return historico

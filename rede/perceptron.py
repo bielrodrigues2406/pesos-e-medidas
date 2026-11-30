@@ -56,6 +56,13 @@ class Perceptron:
         """Erro quadrático médio entre a saída do neurônio e o alvo."""
         return float(np.mean((self.alvos(y) - self.saida(X)) ** 2))
 
+    def avaliar(self, X: np.ndarray, y: np.ndarray) -> tuple:
+        """Perda e classes previstas com uma única propagação."""
+        z = self.entrada_liquida(X)
+        perda = float(np.mean((self.alvos(y) - self.ativacao.funcao(z)) ** 2))
+        previsto = (z[:, 0] >= 0).astype(int) if self.n_saidas == 1 else np.argmax(z, axis=1)
+        return perda, previsto
+
     def ajustar(self, X: np.ndarray, y: np.ndarray) -> None:
         z = self.entrada_liquida(X)
         saida = self.ativacao.funcao(z)
