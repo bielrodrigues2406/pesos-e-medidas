@@ -72,8 +72,11 @@ class CNN:
         """Saída de cada filtro depois da ativação: (N, F, H', W')."""
         return self._propagar(X)["mapas"].transpose(0, 3, 1, 2)
 
+    def probabilidades(self, X: np.ndarray) -> np.ndarray:
+        return self._propagar(X)["probabilidades"]
+
     def prever(self, X: np.ndarray) -> np.ndarray:
-        return np.argmax(self._propagar(X)["probabilidades"], axis=1)
+        return np.argmax(self.probabilidades(X), axis=1)
 
     def perda(self, X: np.ndarray, y: np.ndarray) -> float:
         return entropia_cruzada(self._propagar(X)["probabilidades"], y)

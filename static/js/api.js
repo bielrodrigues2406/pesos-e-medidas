@@ -44,6 +44,14 @@ export function enviarBase(arquivo) {
   return pedir("/api/bases", { method: "POST", body: dados });
 }
 
+export function prever(idExecucao, valores) {
+  return pedir(`/api/execucoes/${idExecucao}/prever`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ valores }),
+  });
+}
+
 export function trajetoria(idExecucao, camada, neuronio) {
   return pedir(`/api/execucoes/${idExecucao}/neuronios/${camada}/${neuronio}`);
 }

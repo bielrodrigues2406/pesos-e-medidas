@@ -60,6 +60,9 @@ class Execucao:
     historico: Historico
     nomes_camadas: list
     entradas_por_camada: list
+    modelo: object = None
+    base: dados.Base = None
+    particao: dados.Particao = None
 
 
 _execucoes: "OrderedDict[str, Execucao]" = OrderedDict()
@@ -214,7 +217,7 @@ def executar(form: dict) -> dict:
         )
 
     id_execucao = uuid.uuid4().hex[:12]
-    _guardar(id_execucao, Execucao(historico, nomes_camadas, entradas))
+    _guardar(id_execucao, Execucao(historico, nomes_camadas, entradas, modelo, base, particao))
 
     previsto = modelo.prever(X_teste)
     resposta = {
@@ -236,6 +239,7 @@ def executar(form: dict) -> dict:
         "camadas": _resumo_camadas(historico, nomes_camadas, entradas, saidas),
         "epocas_selecionadas": [e for e in EPOCAS_SELECIONADAS if e < historico.n_epocas] + [historico.n_epocas],
         "confusao": _matriz_de_confusao(particao.y_teste, previsto, len(base.classes)),
+        "teste_manual": _teste_manual(base, particao, previsto),
     }
     if config["modelo"] == "perceptron":
         resposta["perceptron"] = _detalhes_perceptron(modelo, historico, particao)
@@ -274,6 +278,78 @@ def trajetoria(id_execucao: str, camada: int, neuronio: int) -> dict:
         "bias": bias,
         "pesos": pesos.T,  # [peso][época]
     })
+
+
+def prever_exemplo(id_execucao: str, form: dict) -> dict:
+    """Passa por um modelo já treinado um exemplo digitado na página, na unidade da base.
+
+    Chega um valor por coluna, como o usuário vê a base: número, ou o nome da categoria.
+    """
+    with _trava:
+        execucao = _execucoes.get(id_execucao)
+    if execucao is None or execucao.modelo is None:
+        raise ErroDeEntrada("Esse treino expirou da memória do servidor. Treine de novo.", status=404)
+    base, particao, modelo = execucao.base, execucao.particao, execucao.modelo
+
+    valores = form.get("valores")
+    n = len(base.colunas)
+    if not isinstance(valores, list) or len(valores) != n:
+        raise ErroDeEntrada(f"Envie {n} valores, um para cada coluna da base.", "valores")
+    numeros = {}
+    for i, coluna in enumerate(base.colunas):
+        if coluna["tipo"] != "numero":
+            continue
+        try:
+            numeros[i] = float(str(valores[i]).replace(",", "."))
+        except ValueError:
+            raise ErroDeEntrada(f"{coluna['nome']} precisa ser um número.", "valores") from None
+        if not np.isfinite(numeros[i]):
+            raise ErroDeEntrada(f"{coluna['nome']} precisa ser um número finito.", "valores")
+    x = base.expandir(valores)
+
+    X = particao.escalar(x[None, :])
+    classe = int(modelo.prever(X)[0])
+    resposta = {"classe": classe, "nome": base.classes[classe]}
+
+    if isinstance(modelo, Perceptron):
+        z = modelo.entrada_liquida(X)[0]
+        saida = modelo.ativacao.funcao(z)
+        nomes = [base.classes[1]] if modelo.n_saidas == 1 else list(base.classes)
+        resposta["neuronios"] = [{"nome": nome, "z": z[i], "saida": saida[i]} for i, nome in enumerate(nomes)]
+    else:
+        resposta["probabilidades"] = modelo.probabilidades(X)[0]
+
+    # Valores fora do que o treino viu: o modelo responde, mas está extrapolando.
+    minimos, maximos = _faixa_do_treino(base, particao)
+    resposta["fora_da_faixa"] = [] if base.tipo == "imagem" else [
+        base.colunas[i]["nome"] for i, v in numeros.items() if v < minimos[i] or v > maximos[i]
+    ]
+    return _para_json(resposta)
+
+
+def _faixa_do_treino(base: dados.Base, particao: dados.Particao) -> tuple:
+    """Mínimo e máximo de cada coluna numérica no treino, na unidade da base; None nas categorias."""
+    originais = particao.original(particao.X_treino)
+    minimos, maximos = [], []
+    for coluna in base.colunas:
+        numerica = coluna["tipo"] == "numero"
+        minimos.append(float(originais[:, coluna["indices"][0]].min()) if numerica else None)
+        maximos.append(float(originais[:, coluna["indices"][0]].max()) if numerica else None)
+    return minimos, maximos
+
+
+def _teste_manual(base: dados.Base, particao: dados.Particao, previsto) -> dict:
+    """Um exemplo do teste por classe, na unidade original, para preencher o formulário."""
+    originais = particao.original(particao.X_teste)
+    exemplos = []
+    for c in range(len(base.classes)):
+        indices = np.flatnonzero(particao.y_teste == c)
+        if len(indices):
+            i = int(indices[0])
+            valores = [round(v, 4) if isinstance(v, float) else v for v in base.recolher(originais[i])]
+            exemplos.append({"classe": c, "prevista": int(previsto[i]), "valores": valores})
+    minimos, maximos = _faixa_do_treino(base, particao)
+    return {"exemplos": exemplos, "minimos": minimos, "maximos": maximos, "valor_maximo": base.valor_maximo}
 
 
 # ---------------------------------------------------------------- utilidades

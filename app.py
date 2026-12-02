@@ -59,6 +59,14 @@ def trajetoria(id_execucao, camada, neuronio):
     return jsonify(treino.trajetoria(id_execucao, camada, neuronio))
 
 
+@app.post("/api/execucoes/<id_execucao>/prever")
+def prever_exemplo(id_execucao):
+    form = request.get_json(silent=True)
+    if not isinstance(form, dict):
+        return _erro("Envie os valores do exemplo em JSON.")
+    return jsonify(treino.prever_exemplo(id_execucao, form))
+
+
 @app.errorhandler(treino.ErroDeEntrada)
 def erro_de_entrada(erro):
     return _erro(str(erro), campo=erro.campo, status=erro.status)

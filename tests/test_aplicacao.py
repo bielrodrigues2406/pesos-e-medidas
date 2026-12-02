@@ -164,3 +164,66 @@ def test_rotas_rejeitam_entrada_sem_formato(cliente):
     assert cliente.post("/api/treinar", data="texto").status_code == 400
     resposta = cliente.post("/api/bases", data={"arquivo": (io.BytesIO(b"x"), "dados.xlsx")}, content_type="multipart/form-data")
     assert resposta.status_code == 400
+
+
+@pytest.mark.parametrize("mudanca", [
+    {},
+    {"modelo": "mlp", "ativacao": "relu", "camadas": [8]},
+    {"modelo": "cnn", "base": "digitos", "ativacao": "relu", "epocas": 2, "filtros": 4, "kernel": 3},
+])
+def test_exemplo_do_teste_digitado_de_volta_tem_a_mesma_previsao(cliente, mudanca):
+    corpo = cliente.post("/api/treinar", json=CONFIG | mudanca).get_json()
+    for exemplo in corpo["teste_manual"]["exemplos"]:
+        resposta = cliente.post(f"/api/execucoes/{corpo['id']}/prever", json={"valores": exemplo["valores"]})
+        assert resposta.status_code == 200
+        assert resposta.get_json()["classe"] == exemplo["prevista"]
+
+
+def test_previsao_de_exemplo_valida_os_valores(cliente):
+    corpo = cliente.post("/api/treinar", json=CONFIG).get_json()
+    rota = f"/api/execucoes/{corpo['id']}/prever"
+    assert cliente.post(rota, json={"valores": [1, 2]}).get_json()["campo"] == "valores"
+    assert cliente.post(rota, json={"valores": [1, 2, "x", 4]}).status_code == 400
+    assert cliente.post(rota, json={"valores": [1, 2, float("inf"), 4]}).status_code == 400
+    assert cliente.post("/api/execucoes/naoexiste/prever", json={"valores": [1, 2, 3, 4]}).status_code == 404
+    # Pétala de 30 cm: o modelo responde, mas avisa que está fora do que viu no treino.
+    resposta = cliente.post(rota, json={"valores": ["5,1", 3.5, 30, 0.2]}).get_json()
+    assert resposta["fora_da_faixa"] == ["comprimento da pétala"]
+    assert len(resposta["neuronios"]) == 3
+
+
+def test_csv_com_categorias_identificador_e_vazios():
+    texto = (
+        "atleta_id,idade,sexo,prova,classe\n"
+        "1,30,F,sprint,sim\n2,41,M,ironman,nao\n3,,F,olimpico,sim\n4,25,M,,nao\n"
+        "5,38,F,sprint,sim\n6,52,M,ironman,nao\n"
+    )
+    base = dados.carregar_csv(texto.encode(), "triatlo.csv")
+    assert base.ignoradas == ["atleta_id"]
+    assert [c["nome"] for c in base.colunas] == ["idade", "sexo", "prova"]
+    assert base.atributos[:3] == ["idade", "sexo = F", "sexo = M"]
+    assert "não informado" in base.colunas[2]["opcoes"]
+    assert [p["coluna"] for p in base.preenchidas] == ["idade", "prova"]
+    assert base.X[2, 0] == 38  # mediana de 30, 41, 25, 38, 52
+    # A volta (recolher) devolve a categoria pelo nome.
+    assert base.recolher(base.X[0]) == [30.0, "F", "sprint"]
+    with pytest.raises(dados.ErroDeDados, match="não é uma opção"):
+        base.expandir([30, "X", "sprint"])
+
+
+def test_csv_com_texto_perdido_numa_coluna_de_numeros_continua_erro():
+    with pytest.raises(dados.ErroDeDados, match="não é número"):
+        dados.carregar_csv(b"x,y,classe\n1,2,a\n1,oi,b\n3,4,a\n4,5,b\n", "t.csv")
+
+
+def test_previsao_com_categoria_usa_um_valor_por_coluna(cliente):
+    texto = "idade,sexo,classe\n" + "".join(
+        f"{20 + i},{'F' if i % 2 else 'M'},{'a' if i % 2 else 'b'}\n" for i in range(40)
+    )
+    base = enviar_csv(cliente, texto).get_json()
+    corpo = cliente.post("/api/treinar", json=CONFIG | {"base": base["chave"], "epocas": 30, "lote": 4}).get_json()
+    exemplo = corpo["teste_manual"]["exemplos"][0]
+    assert isinstance(exemplo["valores"][1], str)
+    rota = f"/api/execucoes/{corpo['id']}/prever"
+    assert cliente.post(rota, json={"valores": exemplo["valores"]}).get_json()["classe"] == exemplo["prevista"]
+    assert cliente.post(rota, json={"valores": [30, "Z"]}).status_code == 400

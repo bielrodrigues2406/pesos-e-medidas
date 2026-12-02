@@ -4,7 +4,7 @@ import csv
 import math
 import threading
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
@@ -33,6 +33,37 @@ class Base:
     forma_imagem: Optional[tuple] = None
     valor_maximo: Optional[float] = None  # escala do pixel, só para imagens
     origem: str = "embutida"
+    # Colunas como o usuário as vê. Uma coluna de texto vira várias entradas 0/1 (one-hot)
+    # em X; "indices" diz quais. Sem isto, cada atributo é uma coluna numérica.
+    colunas: Optional[list] = None
+    ignoradas: list = field(default_factory=list)
+    preenchidas: list = field(default_factory=list)  # células vazias e com o que foram preenchidas
+
+    def __post_init__(self):
+        if self.colunas is None:
+            self.colunas = [{"nome": a, "tipo": "numero", "indices": [i]} for i, a in enumerate(self.atributos)]
+
+    def expandir(self, valores: list) -> np.ndarray:
+        """Valores por coluna (número ou categoria) para o vetor de entradas do modelo."""
+        x = np.zeros(len(self.atributos))
+        for coluna, valor in zip(self.colunas, valores):
+            if coluna["tipo"] == "numero":
+                x[coluna["indices"][0]] = float(str(valor).replace(",", "."))
+            else:
+                if valor not in coluna["opcoes"]:
+                    raise ErroDeDados(f"“{valor}” não é uma opção de {coluna['nome']}.", campo="valores")
+                x[coluna["indices"][coluna["opcoes"].index(valor)]] = 1.0
+        return x
+
+    def recolher(self, x: np.ndarray) -> list:
+        """O caminho inverso de expandir: um valor por coluna, com a categoria pelo nome."""
+        valores = []
+        for coluna in self.colunas:
+            if coluna["tipo"] == "numero":
+                valores.append(float(x[coluna["indices"][0]]))
+            else:
+                valores.append(coluna["opcoes"][int(np.argmax(x[coluna["indices"]]))])
+        return valores
 
     def resumo(self) -> dict:
         return {
@@ -44,6 +75,9 @@ class Base:
             "atributos": self.atributos,
             "classes": self.classes,
             "forma_imagem": list(self.forma_imagem) if self.forma_imagem else None,
+            "colunas": [{k: v for k, v in c.items() if k != "indices"} for c in self.colunas],
+            "ignoradas": self.ignoradas,
+            "preenchidas": self.preenchidas,
             "contagem": np.bincount(self.y, minlength=len(self.classes)).tolist(),
             "previa": self.previa(),
         }
@@ -82,6 +116,19 @@ class Particao:
     y_teste: np.ndarray
     media: Optional[np.ndarray] = None
     desvio: Optional[np.ndarray] = None
+    valor_maximo: Optional[float] = None
+
+    def escalar(self, X: np.ndarray) -> np.ndarray:
+        """Leva valores na unidade original para a escala que o modelo viu no treino."""
+        if self.valor_maximo is not None:
+            return X / self.valor_maximo
+        return (X - self.media) / self.desvio
+
+    def original(self, X: np.ndarray) -> np.ndarray:
+        """O caminho inverso: da escala do modelo de volta à unidade da base."""
+        if self.valor_maximo is not None:
+            return X * self.valor_maximo
+        return X * self.desvio + self.media
 
 
 def _iris() -> Base:
@@ -164,7 +211,10 @@ def particionar(base: Base, proporcao_teste: float, semente: int) -> Particao:
 
     if base.tipo == "imagem":
         # Pixels vão para [0, 1] com a escala conhecida do sensor, igual nos dois conjuntos.
-        return Particao(X_treino / base.valor_maximo, X_teste / base.valor_maximo, y_treino, y_teste)
+        return Particao(
+            X_treino / base.valor_maximo, X_teste / base.valor_maximo, y_treino, y_teste,
+            valor_maximo=base.valor_maximo,
+        )
 
     # Padronização com média e desvio do treino apenas: o teste não vaza para o modelo.
     media = X_treino.mean(axis=0)
@@ -233,7 +283,7 @@ def _decodificar(conteudo: bytes) -> str:
 
 
 def carregar_csv(conteudo: bytes, nome_arquivo: str) -> Base:
-    """Lê um CSV em que a última coluna é a classe e as demais são numéricas."""
+    """Lê um CSV em que a última coluna é a classe; as demais são números ou categorias."""
     texto = _decodificar(conteudo)
     linhas_texto = texto.splitlines()
     separador = _detectar_separador(linhas_texto)
@@ -248,41 +298,97 @@ def carregar_csv(conteudo: bytes, nome_arquivo: str) -> Base:
         raise ErroDeDados("O CSV está vazio ou tem uma linha só.")
 
     primeira = linhas[0][1]
-    tem_cabecalho = not all(_eh_numero(c) for c in primeira[:-1])
-    cabecalho = [c.strip() for c in primeira] if tem_cabecalho else None
-    registros = linhas[1:] if tem_cabecalho else linhas
-
     n_colunas = len(primeira)
     if n_colunas < 2:
         raise ErroDeDados("O CSV precisa de pelo menos duas colunas: atributos e, na última, a classe.")
-
-    valores, rotulos = [], []
-    for numero_linha, registro in registros:
+    for numero_linha, registro in linhas:
         if len(registro) != n_colunas:
             raise ErroDeDados(
                 f"A linha {numero_linha} tem {len(registro)} colunas, mas o arquivo começa com {n_colunas}."
             )
-        linha_numerica = []
-        for coluna, celula in enumerate(registro[:-1], start=1):
-            if not celula.strip():
-                raise ErroDeDados(f"Valor vazio na linha {numero_linha}, coluna {coluna}.")
-            try:
-                valor = _numero(celula)
-            except ValueError:
-                raise ErroDeDados(
-                    f"“{celula.strip()}” na linha {numero_linha}, coluna {coluna}, não é número. "
-                    "Só a última coluna (a classe) pode ter texto."
-                ) from None
-            if not math.isfinite(valor):
-                raise ErroDeDados(f"Valor infinito ou NaN na linha {numero_linha}, coluna {coluna}.")
-            linha_numerica.append(valor)
+
+    # Cabeçalho: a primeira linha tem texto onde as de baixo têm números, ou só tem texto.
+    abaixo = [registro for _, registro in linhas[1:]]
+    texto_na_primeira = [not _eh_numero(c) for c in primeira[:-1]]
+    tem_cabecalho = all(texto_na_primeira) or any(
+        texto and all(_eh_numero(r[j]) for r in abaixo if r[j].strip())
+        for j, texto in enumerate(texto_na_primeira)
+    )
+    cabecalho = [c.strip() for c in primeira] if tem_cabecalho else None
+    registros = linhas[1:] if tem_cabecalho else linhas
+    if not registros:
+        raise ErroDeDados("O CSV tem só o cabeçalho, sem nenhuma amostra.")
+
+    nomes = cabecalho[:-1] if cabecalho else [f"x{i}" for i in range(1, n_colunas)]
+    nomes = [a or f"x{i}" for i, a in enumerate(nomes, start=1)]
+
+    rotulos = []
+    for numero_linha, registro in registros:
         classe = registro[-1].strip()
         if not classe:
             raise ErroDeDados(f"A classe está vazia na linha {numero_linha}.")
-        valores.append(linha_numerica)
         rotulos.append(classe)
 
-    X = np.array(valores, dtype=float)
+    # Cada coluna de atributo é número ou categoria (só texto, com poucos valores distintos).
+    # Célula vazia é preenchida: mediana nos números, "não informado" nas categorias.
+    colunas, blocos, ignoradas, preenchidas = [], [], [], []
+    for j, nome_coluna in enumerate(nomes):
+        celulas = [(numero, registro[j].strip()) for numero, registro in registros]
+        cheias = [(numero, c) for numero, c in celulas if c]
+        if not cheias:
+            raise ErroDeDados(f"A coluna {j + 1} ({nome_coluna}) está toda vazia.")
+        vazias = len(celulas) - len(cheias)
+        numeros = [(numero, c) for numero, c in cheias if _eh_numero(c)]
+        textos = [(numero, c) for numero, c in cheias if not _eh_numero(c)]
+        for numero, celula in textos:
+            if celula.lower().lstrip("+-") in ("nan", "inf", "infinity"):
+                raise ErroDeDados(f"Valor infinito ou NaN na linha {numero}, coluna {j + 1}.")
+        if numeros and textos:
+            # Coluna de números com um texto no meio: é erro de digitação, não categoria.
+            numero, celula = textos[0]
+            raise ErroDeDados(
+                f"“{celula}” na linha {numero}, coluna {j + 1}, não é número. "
+                "A coluna tem números nas outras linhas; corrija esse valor."
+            )
+        if numeros:
+            mediana = float(np.median([_numero(c) for _, c in numeros]))
+            valores = np.array([_numero(c) if c else mediana for _, c in celulas], dtype=float)
+            if cabecalho and not vazias and _eh_identificador(nome_coluna, valores):
+                ignoradas.append(nome_coluna)
+                continue
+            if vazias:
+                preenchidas.append({"coluna": nome_coluna, "vazias": vazias, "com": f"mediana ({_br(mediana)})"})
+            colunas.append({"nome": nome_coluna, "tipo": "numero"})
+            blocos.append(valores[:, None])
+            continue
+        if vazias:
+            celulas = [(numero, c or NAO_INFORMADO) for numero, c in celulas]
+            preenchidas.append({"coluna": nome_coluna, "vazias": vazias, "com": f"“{NAO_INFORMADO}”"})
+        opcoes = sorted({c for _, c in celulas}, key=_chave_de_ordenacao)
+        if len(opcoes) > MAX_CATEGORIAS:
+            numero, celula = textos[0]
+            raise ErroDeDados(
+                f"“{celula}” na linha {numero}, coluna {j + 1}, não é número, e a coluna tem "
+                f"{len(opcoes)} valores diferentes: texto só vale como categoria com até "
+                f"{MAX_CATEGORIAS} opções (como sexo ou tipo de prova)."
+            )
+        posicao = {opcao: k for k, opcao in enumerate(opcoes)}
+        one_hot = np.zeros((len(celulas), len(opcoes)))
+        one_hot[np.arange(len(celulas)), [posicao[c] for _, c in celulas]] = 1.0
+        colunas.append({"nome": nome_coluna, "tipo": "categoria", "opcoes": opcoes})
+        blocos.append(one_hot)
+
+    if not blocos:
+        raise ErroDeDados("Sobrou só a coluna de identificador; o CSV precisa de pelo menos um atributo.")
+    X = np.hstack(blocos)
+    atributos, inicio = [], 0
+    for coluna, bloco in zip(colunas, blocos):
+        coluna["indices"] = list(range(inicio, inicio + bloco.shape[1]))
+        inicio += bloco.shape[1]
+        if coluna["tipo"] == "numero":
+            atributos.append(coluna["nome"])
+        else:
+            atributos.extend(f"{coluna['nome']} = {opcao}" for opcao in coluna["opcoes"])
 
     nomes_classes = sorted(set(rotulos), key=_chave_de_ordenacao)
     if len(nomes_classes) < 2:
@@ -295,9 +401,6 @@ def carregar_csv(conteudo: bytes, nome_arquivo: str) -> Base:
         rara = nomes_classes[int(np.argmin(contagem))]
         raise ErroDeDados(f"A classe “{rara}” tem uma amostra só; não dá para separar treino e teste.")
 
-    atributos = cabecalho[:-1] if cabecalho else [f"x{i}" for i in range(1, n_colunas)]
-    atributos = [a or f"x{i}" for i, a in enumerate(atributos, start=1)]
-
     nome = Path(nome_arquivo or "base.csv").name[:80]
     chave = f"csv-{uuid.uuid4().hex[:8]}"
     base = Base(
@@ -309,12 +412,30 @@ def carregar_csv(conteudo: bytes, nome_arquivo: str) -> Base:
         atributos=atributos,
         tipo="tabular",
         origem="csv",
+        colunas=colunas,
+        ignoradas=ignoradas,
+        preenchidas=preenchidas,
     )
     with _TRAVA:
         if len(_ENVIADAS) >= LIMITE_ENVIADAS:
             _ENVIADAS.pop(next(iter(_ENVIADAS)))
         _ENVIADAS[chave] = base
     return base
+
+MAX_CATEGORIAS = 30
+NAO_INFORMADO = "não informado"
+
+
+def _br(valor: float) -> str:
+    return f"{valor:.4g}".replace(".", ",")
+
+
+def _eh_identificador(nome: str, valores: np.ndarray) -> bool:
+    """Coluna "id", "atleta_id", "id_cliente"...: um inteiro diferente por linha, que só decoraria."""
+    nome = nome.strip().lower()
+    parece_id = nome == "id" or nome.endswith("_id") or nome.startswith("id_") or nome.endswith(" id")
+    return bool(parece_id and np.all(valores == np.round(valores)) and len(np.unique(valores)) == len(valores))
+
 
 def _chave_de_ordenacao(rotulo: str):
     # Classes numéricas em ordem numérica (2 antes de 10); texto em ordem alfabética.

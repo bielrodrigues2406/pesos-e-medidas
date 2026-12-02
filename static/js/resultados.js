@@ -6,6 +6,7 @@ import { assinar, definir, definirNoQuadro, estado, limparOuvintes } from "./est
 import { classeDoSinal, comSinal, compacto, decimal, escapar, inteiro, listaPt, maiorModulo, plural, porcentagem, segundos, taxa } from "./formato.js";
 import { SERIES, barras, corDoPeso, dispersao, imagemCinza, ladrilho, legendaDeClasses, linhas, mapaDeCalor } from "./graficos.js";
 import { criarRegua } from "./regua.js";
+import { desenharTeste } from "./testar.js";
 
 const MAX_SERIES = 8;
 const MAX_COLUNAS_TABELA = 6;
@@ -107,6 +108,16 @@ export function desenharResultado(alvo, resultado, catalogo, anterior = null) {
         <p class="secao__texto">Linhas são a classe real; colunas, a classe prevista. A diagonal são os acertos.</p>
       </div>
       <div id="confusao"></div>
+    </section>
+
+    <section class="secao" id="secao-testar" aria-labelledby="t-testar">
+      <div class="secao__cabeca">
+        <h2 class="secao__titulo" id="t-testar">Testar um exemplo novo</h2>
+        <p class="secao__texto">${resultado.base.tipo === "imagem"
+          ? "Desenhe um dígito ou parta de uma imagem do teste. O modelo responde com os pesos do fim do treino."
+          : "Digite os valores de uma amostra, na unidade da base, ou parta de um exemplo do teste. O modelo aplica a mesma padronização do treino e responde com os pesos finais."}</p>
+      </div>
+      <div id="testar"></div>
     </section>`;
 
   const regua = criarRegua(alvo.querySelector("#regua"), resultado.curvas, {
@@ -123,6 +134,7 @@ export function desenharResultado(alvo, resultado, catalogo, anterior = null) {
   if (temConta) desenharConta(alvo.querySelector("#conta"), resultado);
   if (resultado.cnn) desenharFiltros(alvo.querySelector("#secao-filtros"), resultado);
   desenharConfusao(alvo.querySelector("#confusao"), resultado);
+  desligaveis.push(desenharTeste(alvo.querySelector("#testar"), resultado));
   acompanharSumario(alvo);
 
   const epocaFinal = estado.epoca;
@@ -243,6 +255,7 @@ function sumario(r) {
     r.cnn && ["filtros", "Filtros"],
     r.config.modelo === "perceptron" && ["conta", "Primeira atualização"],
     ["confusao", "Confusão"],
+    ["testar", "Testar"],
   ].filter(Boolean);
   return `<nav class="sumario" aria-label="Seções do resultado">${itens
     .map(([id, nome]) => `<a class="sumario__item" href="#secao-${id}">${nome}</a>`).join("")}</nav>`;

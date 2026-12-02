@@ -2286,3 +2286,384 @@ html {
   font-size: var(--texto-13);
   color: var(--tinta-2);
 }
+
+/* ------------------------------------------------------- testar um exemplo */
+
+.testar {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(16rem, 1fr);
+  gap: var(--e-6);
+  align-items: start;
+}
+
+@media (max-width: 64rem) {
+  .testar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.testar__entrada {
+  display: grid;
+  gap: var(--e-5);
+  min-width: 0;
+}
+
+.testar__exemplos {
+  display: grid;
+  gap: var(--e-2);
+}
+
+.testar__rotulo {
+  font-size: var(--texto-13);
+  color: var(--tinta-2);
+}
+
+.testar__fichas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-2);
+}
+
+.testar__ficha {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-2);
+  min-height: 2.25rem;
+  padding: 0 var(--e-3);
+  border: 1px solid var(--fio-controle);
+  border-radius: var(--raio-controle);
+  background: var(--folha);
+  font-size: var(--texto-13);
+  color: var(--tinta-2);
+  transition: border-color var(--rapido) ease-out, color var(--rapido) ease-out;
+}
+
+.testar__ficha:hover {
+  border-color: var(--tinta-2);
+  color: var(--tinta);
+}
+
+.testar__ficha[aria-pressed="true"] {
+  border-color: var(--tinta);
+  color: var(--tinta);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--tinta);
+}
+
+.testar__ficha--limpar {
+  border-style: dashed;
+}
+
+.testar__cor {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+}
+
+.testar__campos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
+  gap: var(--e-4) var(--e-3);
+}
+
+.testar__campo {
+  display: grid;
+  gap: var(--e-1);
+  min-width: 0;
+}
+
+.testar__nome {
+  overflow: hidden;
+  font-size: var(--texto-12);
+  color: var(--tinta-2);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.testar__entrada-numero {
+  height: 2.25rem;
+  font-size: var(--texto-14);
+  font-variant-numeric: tabular-nums;
+}
+
+.testar__faixa {
+  font-size: var(--texto-11);
+  color: var(--tinta-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Valor fora do que o treino viu: a borda e a faixa avisam, sem bloquear. */
+.testar__campo--fora .entrada {
+  border-color: var(--agulha);
+}
+
+.testar__campo--fora .testar__faixa {
+  color: var(--agulha-texto);
+}
+
+.testar__entrada-numero[aria-invalid="true"] {
+  border-color: var(--erro);
+  background: var(--erro-fundo);
+}
+
+/* Tela de desenho: a mesma grade 8×8 dos dígitos, pixel a pixel. */
+.tela {
+  display: grid;
+  grid-template-columns: repeat(var(--colunas), minmax(0, 1fr));
+  gap: 2px;
+  width: 100%;
+  max-width: 19rem;
+  aspect-ratio: 1;
+  padding: 6px;
+  border-radius: var(--raio-painel);
+  background: var(--afundado);
+  touch-action: none;
+  user-select: none;
+  cursor: crosshair;
+}
+
+.tela__pixel {
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: color-mix(in oklab, var(--tinta) calc(var(--nivel, 0) * 100%), var(--folha));
+  cursor: inherit;
+  transition: background-color var(--rapido) ease-out;
+}
+
+.tela__pixel:focus-visible {
+  outline: 2px solid var(--agulha);
+  outline-offset: 1px;
+  position: relative;
+}
+
+.testar__dica {
+  max-width: 34rem;
+  font-size: var(--texto-13);
+  color: var(--tinta-3);
+}
+
+/* Grade de desenho e, ao lado, a foto de onde ela veio. */
+.desenho {
+  display: grid;
+  grid-template-columns: minmax(0, 19rem) minmax(0, 1fr);
+  gap: var(--e-5);
+  align-items: start;
+}
+
+@media (max-width: 40rem) {
+  .desenho {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.desenho__lado {
+  display: grid;
+  gap: var(--e-3);
+  justify-items: start;
+  min-width: 0;
+}
+
+.testar__ficha--foto {
+  position: relative;
+  cursor: pointer;
+}
+
+.testar__ficha--foto:has(input:focus-visible) {
+  outline: 2px solid var(--agulha);
+  outline-offset: 2px;
+}
+
+.testar__ficha--foto .icone {
+  width: 1rem;
+  height: 1rem;
+}
+
+.desenho__foto {
+  display: grid;
+  gap: var(--e-2);
+  margin: 0;
+}
+
+.desenho__foto[hidden] {
+  display: none;
+}
+
+.desenho__foto img {
+  display: block;
+  width: 7.5rem;
+  height: 7.5rem;
+  object-fit: contain;
+  border: 1px solid var(--fio);
+  border-radius: var(--raio-controle);
+  background: var(--folha);
+}
+
+.desenho__foto figcaption {
+  max-width: 18rem;
+  font-size: var(--texto-12);
+  color: var(--tinta-3);
+  line-height: 1.4;
+}
+
+.tela--soltando {
+  outline: 2px dashed var(--agulha);
+  outline-offset: 3px;
+}
+
+/* Cartão da previsão: acompanha a rolagem enquanto se preenchem muitos atributos. */
+.previsao {
+  position: sticky;
+  top: calc(var(--altura-topo) + var(--altura-regua, 8rem) + var(--e-4));
+  display: grid;
+  gap: var(--e-3);
+  padding: var(--e-6);
+  border: 1px solid var(--fio);
+  border-radius: var(--raio-painel);
+  background: var(--folha);
+}
+
+@media (max-width: 64rem) {
+  .previsao {
+    position: static;
+  }
+}
+
+.previsao__rotulo {
+  font-size: var(--texto-13);
+  color: var(--tinta-3);
+}
+
+.previsao__classe {
+  display: flex;
+  align-items: center;
+  gap: var(--e-3);
+  font-size: var(--texto-display);
+  font-weight: 640;
+  font-stretch: 80%;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.previsao__classe::before {
+  content: "";
+  flex: none;
+  width: 0.35em;
+  height: 0.35em;
+  border-radius: 50%;
+  background: var(--cor-classe, var(--fio-forte));
+  transition: background-color var(--medio) ease-out;
+}
+
+.previsao__nota {
+  min-height: 1.4em;
+  font-size: var(--texto-14);
+  color: var(--tinta-2);
+  line-height: 1.45;
+}
+
+.previsao__selo {
+  display: inline-block;
+  margin-right: var(--e-1);
+  padding: 1px var(--e-2);
+  border-radius: 4px;
+  font-size: var(--texto-12);
+  font-weight: 600;
+}
+
+.previsao__selo--certo {
+  background: oklch(0.94 0.045 155);
+  color: oklch(0.4 0.1 155);
+}
+
+.previsao__selo--errado {
+  background: var(--erro-fundo);
+  color: var(--erro);
+}
+
+.previsao__barras {
+  display: grid;
+  gap: var(--e-2);
+  margin: var(--e-2) 0 0;
+  padding: 0;
+  list-style: none;
+  transition: opacity var(--medio) ease-out;
+}
+
+.previsao__linha {
+  display: grid;
+  grid-template-columns: minmax(0, 7rem) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--e-3);
+  font-size: var(--texto-13);
+  color: var(--tinta-3);
+}
+
+.previsao__linha--vencedora {
+  color: var(--tinta);
+  font-weight: 600;
+}
+
+.previsao__nome {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.previsao__trilho {
+  height: 0.5rem;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--afundado);
+}
+
+.previsao__barra {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--cor-classe);
+  opacity: 0.45;
+  transform: scaleX(var(--fracao, 0));
+  transform-origin: left;
+  transition: transform 360ms var(--curva-saida), opacity var(--medio) ease-out;
+}
+
+.previsao__linha--vencedora .previsao__barra {
+  opacity: 1;
+}
+
+.previsao__valor {
+  min-width: 3.5rem;
+  text-align: right;
+}
+
+.previsao__z {
+  display: block;
+  font-size: var(--texto-11);
+  font-weight: 400;
+  color: var(--tinta-3);
+}
+
+.previsao__regra {
+  padding-top: var(--e-3);
+  border-top: 1px solid var(--fio);
+  font-size: var(--texto-13);
+  color: var(--tinta-2);
+  line-height: 1.45;
+}
+
+.previsao__aviso {
+  font-size: var(--texto-13);
+  color: var(--agulha-texto);
+  line-height: 1.45;
+}
+
+.previsao--parada .previsao__barras,
+.previsao--parada .previsao__classe {
+  opacity: 0.4;
+}
+
+.previsao[aria-busy="true"] .previsao__barras {
+  opacity: 0.75;
+}

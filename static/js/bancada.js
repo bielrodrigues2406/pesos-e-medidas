@@ -57,6 +57,22 @@ function distribuicao(base) {
   return `<span class="distribuicao" role="img" aria-label="Amostras por classe">${segmentos}</span><span class="distribuicao__legenda">${legenda}</span>`;
 }
 
+// "17 atributos, 3 de texto": a coluna de texto vira várias entradas 0/1 lá dentro.
+function descreverColunas(base) {
+  const colunas = base.colunas ?? base.atributos;
+  const texto = (base.colunas ?? []).filter((c) => c.tipo === "categoria").length;
+  return `${colunas.length} atributos${texto ? `, ${texto} de texto` : ""}`;
+}
+
+// O que a leitura do CSV decidiu sozinha, dito com clareza para não parecer mágica.
+function notasDaBase(base) {
+  const notas = [
+    ...(base.ignoradas ?? []).map((nome) => `${escapar(nome)} ignorada: é um identificador, um número diferente por linha.`),
+    ...(base.preenchidas ?? []).map((p) => `${escapar(p.coluna)}: ${inteiro(p.vazias)} ${p.vazias === 1 ? "valor vazio preenchido" : "valores vazios preenchidos"} com ${escapar(p.com)}.`),
+  ];
+  return notas.length ? `<span class="base__notas">${notas.map((n) => `<span class="base__nota">${n}</span>`).join("")}</span>` : "";
+}
+
 // Gráfico da própria função de ativação, para reconhecer de relance.
 const FUNCOES = {
   degrau: (x) => (x >= 0 ? 1 : 0),
@@ -128,7 +144,7 @@ export function criarBancada(formulario, catalogo, { aoMudar, aoTreinar }) {
       .map((base) => {
         const forma = base.forma_imagem
           ? `${inteiro(base.amostras)} imagens ${base.forma_imagem.join("×")}`
-          : `${inteiro(base.amostras)} amostras, ${base.atributos.length} atributos`;
+          : `${inteiro(base.amostras)} amostras, ${descreverColunas(base)}`;
         const tipo = base.origem === "csv"
           ? `<span class="base__tipo base__tipo--sua">sua base</span>`
           : `<span class="base__tipo">${base.tipo === "imagem" ? "imagem" : "tabular"}</span>`;
@@ -142,7 +158,7 @@ export function criarBancada(formulario, catalogo, { aoMudar, aoTreinar }) {
             </span>
             ${tipo}
             <span class="base__detalhe" id="detalhe-${escapar(base.chave)}">
-              <span class="base__detalhe-corpo">${distribuicao(base)}</span>
+              <span class="base__detalhe-corpo">${distribuicao(base)}${notasDaBase(base)}</span>
             </span>
           </div>`;
       })

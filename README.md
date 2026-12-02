@@ -39,10 +39,14 @@ python -m pytest
   - fronteira de decisão do Perceptron em dois atributos, nas épocas 0, 1, 5 e na última;
   - filtros da CNN como imagens antes, durante e depois do treino, com os mapas de ativação de um dígito de teste;
   - primeira atualização do Perceptron aberta em contas (com lote 1), para conferir à mão.
+- **Teste manual**: depois do treino, um exemplo novo digitado na unidade da base (ou um dígito desenhado, ou tirado de uma foto) passa pelo modelo treinado, com a mesma padronização do treino.
 
 ## Formato da base CSV
 
-- Última coluna é a classe (texto ou número); as demais precisam ser numéricas.
+- Última coluna é a classe (texto ou número).
+- As demais podem ser números ou categorias em texto (até 30 opções, como sexo ou tipo de prova); cada categoria vira uma entrada 0/1 (one-hot).
+- Célula vazia é preenchida com a mediana da coluna (números) ou com "não informado" (categorias), e a página avisa quantas foram preenchidas.
+- Uma coluna de identificador (`id`, `atleta_id`, `id_cliente`…, um inteiro diferente por linha) é ignorada.
 - Cabeçalho é opcional. Separadores aceitos: vírgula, ponto e vírgula ou tabulação.
 - Cada classe precisa de pelo menos duas amostras, para que treino e teste sejam estratificados.
 
